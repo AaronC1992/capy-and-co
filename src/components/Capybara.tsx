@@ -3,11 +3,11 @@ import type { Ref, SVGProps } from 'react'
 import { CHARACTERS } from '../game/model'
 import type { Lashes, Lipstick, Look, Strand } from '../game/model'
 import { mixColor } from '../game/color'
-import { dyeStops } from '../game/dye'
+import { dyeStops, SPRAY_STEP } from '../game/dye'
 import type { DyeStop } from '../game/dye'
-import { drawStrand, strandPoints } from '../game/hair'
+import { drawStrand, pointOnLine, sectionPath, strandPoints } from '../game/hair'
 import type { HairOffsets, Point } from '../game/hair'
-import { isBald } from '../game/hairLayout'
+import { isBald, strandReach } from '../game/hairLayout'
 import type { HairShape } from '../game/hairLayout'
 import { headTopY, SCALP_CAP_PATH, SCALP_SHEEN_PATHS, scalpTints } from '../game/hairline'
 import { HEAD_PATH } from '../game/headShape'
@@ -15,7 +15,8 @@ import type { AirJet } from '../game/hairWind'
 import { isReaction } from '../game/reactions'
 import type { Reaction } from '../game/reactions'
 import type { SprayJet } from '../game/hairSprayer'
-import { FaceWear, HairWear } from './Accessories'
+import { FaceWear, HairWear, Jewelry } from './Accessories'
+import { StyledPaws } from './NailArt'
 import type { Lifted } from './Accessories'
 import { AirStream } from './AirStream'
 import { BlushArt, EyeshadowArt, LashArt, LipstickArt } from './Makeup'
@@ -89,26 +90,72 @@ function DyeGradient({ id, line, stops, wet }: { id: string; line: readonly Poin
   </linearGradient>
 }
 
-const SPARKLE = 'M0-4.6 1.1-1.1 4.6 0 1.1 1.1 0 4.6-1.1 1.1-4.6 0-1.1-1.1Z'
+function SprayColor({ cells, line, reach, wet }: { cells: readonly (string | null)[]; line: readonly Point[]; reach: number; wet: number }) {
+  const paths = []
+  for (let start = 0; start < cells.length;) {
+    const color = cells[start]
+    let end = start + 1
+    while (end < cells.length && cells[end] === color) end++
+    if (color) paths.push(<path key={start} d={sectionPath(line, start * SPRAY_STEP / reach, Math.min(1, end * SPRAY_STEP / reach))}
+      stroke={wet ? mixColor(color, WET_TINT, wet * 0.4) : color} strokeWidth="5.2" />)
+    start = end
+  }
+  return <g data-spray-color="">{paths}</g>
+}
+
+const PEARLS = ['#ffe6a5', '#ffe1f8', '#c4faff', '#fffbed']
+// Stable for this bit of hair: flecks move with a curl instead of jumping to new places on every frame.
+function glitterNoise(seed: number) {
+  const value = Math.sin(seed * 78.233) * 43758.5453
+  return value - Math.floor(value)
+}
+
+function Glitter({ strand, index, line, reach, graphics }: StrandProps & { line: readonly Point[]; reach: number }) {
+  const flecks = []
+  const glints = new Map<number, { slot: number; x: number; y: number; noise: number }>()
+  const accent = graphics !== 'low' && index % (graphics === 'high' ? 3 : 4) === 0
+  const count = strand.glitter ? Math.ceil(reach / SPRAY_STEP) : strand.glitterMask?.length ?? 0
+  for (let slot = 0; slot < count; slot++) {
+    if (!strand.glitter && !strand.glitterMask?.[slot]) continue
+    const seed = index * 257 + slot + 1
+    const noise = glitterNoise(seed)
+    const start = slot * SPRAY_STEP
+    const at = start + (0.15 + noise * 0.7) * Math.min(SPRAY_STEP, reach - start)
+    const point = pointOnLine(line, at / reach)
+    const x = round1(point.x + (glitterNoise(seed + 317) - 0.5) * 3)
+    const y = round1(point.y)
+    const size = round1(0.55 + noise * 1.05)
+    flecks.push(`M${x} ${round1(y - size)}l${size} ${size} -${size} ${size} -${size} -${size}Z`)
+    // Let one fleck catch the light per patch, rather than lining up identical stars on adjacent locks.
+    const patch = Math.floor(slot / 18)
+    if (accent && noise > (glints.get(patch)?.noise ?? -1)) glints.set(patch, { slot, x, y, noise })
+  }
+  return <><path data-glitter-dust={index} d={flecks.join('')} fill={PEARLS[index % PEARLS.length]} stroke="#99734d" strokeWidth=".35" />
+    {Array.from(glints.values(), ({ slot, x, y, noise }) => {
+      const height = round1(3.8 + glitterNoise(index + slot + 11) * 2.4)
+      const width = round1(height * 0.75)
+      return <g key={slot} transform={`translate(${x} ${y})`}><path data-glitter={index} className="glitter"
+        style={{ animationDelay: `${round1(-3 * glitterNoise(index + slot) - noise)}s` }}
+        d={`M0 -${height}Q.6 -.8 ${width} 0Q.6 .8 0 ${height}Q-.6 .8 -${width} 0Q-.6 -.8 0 -${height}Z`}
+        fill="#fffdf5" stroke="#9e704d" strokeOpacity=".7" strokeWidth=".65" /></g>
+    })}
+  </>
+}
 
 const HairStrand = memo(function HairStrand({ strand, index, offsets, paintId, graphics }: StrandProps & { paintId: string }) {
   const { line, path } = drawStrand(strand, index, strandPoints(strand, index, offsets))
   const wetness = strand.wetness ?? 0
   const tip = graphics !== 'low' && wetness > 0 && index % (graphics === 'medium' ? 8 : 4) === 0 ? line[line.length - 1] : null
   const stops = dyeStops(strand)
-  const sparkles = strand.glitter && graphics !== 'low' ? (graphics === 'medium' ? [0.8] : [0.42, 0.8]).map((at) => line[Math.min(line.length - 1, Math.floor(line.length * at))]) : []
+  const reach = strandReach(strand.length, index)
   // Wet hair paints no extra strokes: the cool tint is mixed into the color and the gloss strengthens the highlight.
   return <g data-strand={index} data-wetness={wetness}>
     {stops && <DyeGradient id={paintId} line={line} stops={stops} wet={wetness} />}
     {graphics !== 'low' && <path d={path} stroke="#6a4b3a" strokeOpacity=".48" strokeWidth="6.4" />}
     <path d={path} stroke={stops ? `url(#${paintId})` : wetness > 0 ? mixColor(strand.color, WET_TINT, wetness * 0.4) : strand.color} strokeWidth="5.2" />
+    {strand.spray && <SprayColor cells={strand.spray} line={line} reach={reach} wet={wetness} />}
     {graphics === 'high' && <path d={path} stroke={wetness > 0 ? '#e9f8ff' : '#fff8e9'} strokeOpacity={Math.round((0.35 + wetness * 0.4) * 100) / 100} strokeWidth={Math.round((1 + wetness * 0.6) * 10) / 10} transform="translate(-1 -.3)" />}
-    {strand.glitter && <path data-glitter-dust={index} d={path} stroke="#fffbe8" strokeWidth="2.6" strokeDasharray=".1 7.5" strokeDashoffset={index % 5 * 1.5} />}
-    {/* The twinkle animates the sparkle's own transform, so it is placed by a group around it instead of moved itself. */}
-    {sparkles.map((point, sparkle) => <g key={sparkle} transform={`translate(${round1(point.x + (sparkle ? -2 : 2))} ${round1(point.y)})`}>
-      <path data-glitter={index} className="glitter" style={{ animationDelay: `${-((index * 3 + sparkle * 5) % 11) * 0.17}s` }}
-        d={SPARKLE} fill={sparkle ? '#fff6c9' : '#ffffff'} stroke="#e2b74f" strokeWidth=".7" strokeLinejoin="round" />
-    </g>)}
+    {(strand.glitter || strand.glitterMask) && <Glitter strand={strand} index={index} line={line} reach={reach} graphics={graphics} />}
     {tip && <g transform={`translate(${tip.x} ${tip.y})`}><path data-water-drop={index} className="water-drip" style={{ animationDelay: `${-(index % 7) * 0.31}s` }} d="M0 2q-7 9 0 10q7-1 0-10Z" fill="#afdce9" fillOpacity={wetness} stroke="#79b6ce" strokeWidth=".8" strokeOpacity={wetness} /></g>}
   </g>
 })
@@ -258,10 +305,12 @@ export const Capybara = memo(function Capybara({ look, svgRef, mood = 'calm', po
       <radialGradient id={`${id}-cheek`}><stop stopColor="#d88879" stopOpacity=".65" /><stop offset="1" stopColor="#d88879" stopOpacity="0" /></radialGradient>
     </defs>
     <ellipse cx="250" cy="483" rx="126" ry="15" fill="#6c6850" opacity=".1" />
-    <path d="M179 424v52m142-52v52" stroke="#aa8770" strokeWidth="13" strokeLinecap="round" />
     <OutfitBack outfit={look.outfit} id={id} fur={friend.fur} light={friend.light} />
     <Paws fur={friend.fur} />
+    <StyledPaws nails={look.nails} fur={friend.fur} light={friend.light} feet />
     <OutfitFront outfit={look.outfit} id={id} fur={friend.fur} light={friend.light} />
+    <StyledPaws nails={look.nails} fur={friend.fur} light={friend.light} />
+    <Jewelry look={look} lifted={lifted} />
     <g className="ear ear-left">{ear}</g>
     <g className="ear ear-right"><g transform="translate(500 0) scale(-1 1)">{ear}</g></g>
     <path d={HEAD_PATH} fill={`url(#${id}-fur)`} stroke="#89664e" strokeWidth="3.5" />

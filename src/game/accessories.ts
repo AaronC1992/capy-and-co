@@ -91,6 +91,8 @@ export function hatBase(look: Look): number {
 export function usualSpot(look: Look, slot: WearSlot): Point {
   if (slot === 'hat') return { x: 250, y: hatBase(look) }
   if (slot === 'glasses') return EYES
+  if (slot === 'bracelet') return { x: 156, y: 416 }
+  if (slot === 'necklace') return { x: 250, y: 380 }
   if (look.headband !== 'halo') return { x: 250, y: round1(headbandY(250)) }
   if (look.hat === 'none') return { x: 250, y: round1(Math.max(26, hatBase(look) - 38)) }
   const hat = wornSpot(look, 'hat')
@@ -125,6 +127,17 @@ export function wornUnder(look: Look, point: Point): WearSlot | null {
     const drop = point.y - glasses.y
     // The disguise's nose and moustache hang below the lenses.
     if (Math.abs(point.x - glasses.x) < GLASSES_REACH && drop > -30 && drop < (look.glasses === 'disguise' ? 44 : 26)) return 'glasses'
+  }
+  if (look.bracelet !== 'none') {
+    const wrist = wornSpot(look, 'bracelet')
+    if (Math.abs(point.x - wrist.x) < 27 && Math.abs(point.y - wrist.y) < 13) return 'bracelet'
+  }
+  if (look.necklace !== 'none') {
+    const neck = wornSpot(look, 'necklace')
+    const x = point.x - neck.x
+    const y = point.y - neck.y
+    const pendant = look.necklace !== 'pearl' && Math.abs(x) < 15 && y > 0 && y < 28
+    if (pendant || (Math.abs(x) < 64 && Math.abs(y + 27 * (x / 58) ** 2) < 16)) return 'necklace'
   }
   return null
 }

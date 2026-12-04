@@ -1,7 +1,15 @@
 import type { Strand } from './model'
+import { strandReach } from './hairLayout'
 
 // Soft rainbow colors that sit well beside the salon's pastel paints, from the roots out to the tips.
 export const RAINBOW_COLORS = ['#ee8e8e', '#f3b670', '#f0d878', '#9fcb8b', '#86bcd9', '#b39ddb'] as const
+
+// Fixed distances (rather than fractions of the lock) keep a painted tip from reappearing after a haircut.
+export const SPRAY_STEP = 4
+export const COLOR_SPRAY_RADIUS = 14
+export function spraySlotCount(length: number, index: number): number {
+  return Math.ceil(strandReach(length, index) / SPRAY_STEP)
+}
 
 export interface DyeStop {
   // How far along the lock, from 0 at the root to 1 at the tip.
@@ -25,5 +33,5 @@ export function dyeStops(strand: Strand): DyeStop[] | null {
 
 // The color right at the roots, which the scalp takes on.
 export function rootColor(strand: Strand): string {
-  return strand.rainbow ? RAINBOW_COLORS[0] : strand.color
+  return strand.spray?.[0] ?? (strand.rainbow ? RAINBOW_COLORS[0] : strand.color)
 }

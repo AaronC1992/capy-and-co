@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Clip, ClipKind, Glasses, Hat, Headband, Look, WearSlot } from '../game/model'
+import type { Bracelet, Clip, ClipKind, Glasses, Hat, Headband, Look, Necklace, WearSlot } from '../game/model'
 import { clipPosition, clipTilt, HALO_SPOT, usualSpot, wornSpot } from '../game/accessories'
 import type { HairOffsets, Point } from '../game/hair'
 import { HEADBAND_PATH, headbandY } from '../game/hairline'
@@ -20,10 +20,42 @@ export const CLIP_LABELS: Record<ClipKind, string> = {
   bow: 'Bow', daisy: 'Daisy', star: 'Star', cherries: 'Cherries', heart: 'Heart', butterfly: 'Butterfly',
   moon: 'Moon', rainbow: 'Rainbow', strawberry: 'Strawberry', shell: 'Seashell', snowflake: 'Snowflake', ladybug: 'Ladybug',
 }
+export const BRACELET_LABELS: Record<Bracelet, string> = { none: 'No bracelet', bangle: 'Golden bangle', candy: 'Candy beads', pearl: 'Pearl bracelet', heart: 'Heart charm bracelet' }
+export const NECKLACE_LABELS: Record<Necklace, string> = { none: 'No necklace', locket: 'Rose locket', star: 'Wishing star', pearl: 'Pearl necklace', crystal: 'Crystal drop' }
 
 const HEART = 'M0 18C-30-2-22-30 0-12 22-30 30-2 0 18Z'
 const STAR = 'M0-28 9-9 30-7 14 6 18 27 0 16-18 27-14 6-30-7-9-9Z'
 const RAINBOW = ['#ef8a8a', '#f3c96b', '#9fd09a', '#8cc7e8', '#c4a8e6']
+
+function BraceletArt({ item }: { item: Bracelet }) {
+  if (item === 'none') return null
+  const band = 'M-19 -2Q0 6 19 -2'
+  return <g fill="none" strokeLinecap="round">
+    <path d={band} stroke="#966b46" strokeWidth="6" /><path d={band} stroke="#f6d280" strokeWidth="3.3" />
+    {item === 'heart' && <path transform="translate(2 7) scale(.24)" d={HEART} fill="#ee829a" stroke="#985469" strokeWidth="4" />}
+    {(item === 'candy' || item === 'pearl') && [-18, -12, -6, 0, 6, 12, 18].map((x, i) => <g key={x} transform={`translate(${x} ${2 - (x / 9) ** 2})`}>
+      <circle r="3.8" fill={item === 'pearl' ? '#fff1e0' : RAINBOW[i % RAINBOW.length]} stroke="#977966" strokeWidth="1" />
+      <circle cx="-1" cy="-1" r="1" fill="#fff" />
+    </g>)}
+  </g>
+}
+
+function NecklaceArt({ item }: { item: Necklace }) {
+  if (item === 'none') return null
+  const chain = 'M-58 -27Q0 27 58 -27'
+  return <g>
+    <path d={chain} fill="none" stroke="#9e7951" strokeWidth="4" /><path d={chain} fill="none" stroke="#ffe0a2" strokeWidth="2" />
+    {item === 'pearl' ? Array.from({ length: 15 }, (_, i) => {
+      const x = (i - 7) * 8
+      return <g key={x} transform={`translate(${x} ${-27 * (x / 58) ** 2})`}><circle r="4.3" fill="#fff0e3" stroke="#af9087" strokeWidth="1.1" /><circle cx="-1.2" cy="-1.3" r="1.3" fill="#fff" /></g>
+    }) : <>
+      <circle cy="1" r="2.6" fill="none" stroke="#ad8055" strokeWidth="1.6" />
+      {item === 'locket' && <path d={HEART} transform="translate(0 11) scale(.48)" fill="#e991a2" stroke="#a96c57" strokeWidth="4" />}
+      {item === 'star' && <path d={STAR} transform="translate(0 13) scale(.43)" fill="#ffda77" stroke="#b58546" strokeWidth="4" />}
+      {item === 'crystal' && <><path d="M0 3 9 10 5 20 0 25-6 19-9 10Z" fill="#86d4d7" stroke="#587e91" strokeWidth="1.7" /><path d="m0 5-3 7 3 10" fill="none" stroke="#ddfffb" strokeWidth="2" /></>}
+    </>}
+  </g>
+}
 
 // Little seeds dotted over a strawberry.
 function Seeds({ spots, size = 2.4 }: { spots: number[][]; size?: number }) {
@@ -302,7 +334,7 @@ const PUSHED_UP = 24
 // Where each piece of art is drawn around: the hat around its brim at 0,0, the glasses on the eyes, the halo at
 // HALO_SPOT, and the other headbands across the top of the head.
 function artSpot(look: Look, slot: WearSlot): Point {
-  if (slot === 'hat') return { x: 0, y: 0 }
+  if (slot === 'hat' || slot === 'bracelet' || slot === 'necklace') return { x: 0, y: 0 }
   if (slot === 'headband' && look.headband === 'halo') return HALO_SPOT
   return usualSpot(look, slot)
 }
@@ -328,9 +360,17 @@ export function FaceWear({ look, lifted }: { look: Look; lifted?: Lifted }) {
   return <Worn look={look} slot="glasses"><GlassesArt glasses={look.glasses} /></Worn>
 }
 
+// Jewelry usually sits over the clothes, behind the chin and hair. Lifted or repositioned pieces stay visible.
+export function Jewelry({ look, lifted, moved = false }: { look: Look; lifted?: Lifted; moved?: boolean }) {
+  return <>{(['necklace', 'bracelet'] as const).map(slot => look[slot] !== 'none' && (lifted?.item === slot || !!look.placed?.[slot]) === moved
+    ? <Worn key={slot} slot={slot} look={look} lifted={lifted}>{slot === 'bracelet' ? <BraceletArt item={look.bracelet} /> : <NecklaceArt item={look.necklace} />}</Worn>
+    : null)}</>
+}
+
 // The headband, the hat and the clips go on over the hair, and so do glasses pushed up onto it or being carried.
 export function HairWear({ look, offsets, lifted }: { look: Look; offsets?: HairOffsets; lifted?: Lifted }) {
   return <>
+    <Jewelry look={look} lifted={lifted} moved />
     {look.headband !== 'none' && <Worn look={look} slot="headband" lifted={lifted}><HeadbandArt headband={look.headband} /></Worn>}
     {look.glasses !== 'none' && onHair(look, lifted) && lifted?.item !== 'glasses'
       && <Worn look={look} slot="glasses"><GlassesArt glasses={look.glasses} /></Worn>}
@@ -340,7 +380,7 @@ export function HairWear({ look, offsets, lifted }: { look: Look; offsets?: Hair
   </>
 }
 
-const ICON_VIEWS: Record<WearSlot | 'clip', string> = { hat: '-100 -108 200 124', glasses: '152 228 196 74', headband: '152 104 196 150', clip: '-30 -30 60 60' }
+const ICON_VIEWS: Record<WearSlot | 'clip', string> = { hat: '-100 -108 200 124', glasses: '152 228 196 74', headband: '152 104 196 150', clip: '-30 -30 60 60', bracelet: '-26 -12 52 28', necklace: '-62 -30 124 59' }
 
 // A small picture of something to wear, for its button.
 export function WearableIcon({ slot, item }: { slot: WearSlot | 'clip'; item: string }) {
@@ -349,5 +389,7 @@ export function WearableIcon({ slot, item }: { slot: WearSlot | 'clip'; item: st
     {slot === 'glasses' && <><circle cx="198" cy="265" r="5" fill="#503e33" /><circle cx="302" cy="265" r="5" fill="#503e33" /><GlassesArt glasses={item as Glasses} /></>}
     {slot === 'headband' && <><path d="M168 246c-1-60 40-74 81-74s84 13 84 73" fill="#dfb38b" stroke="#89664e" strokeWidth="3.5" /><HeadbandArt headband={item as Headband} /></>}
     {slot === 'clip' && <ClipArt kind={item as ClipKind} />}
+    {slot === 'bracelet' && <BraceletArt item={item as Bracelet} />}
+    {slot === 'necklace' && <NecklaceArt item={item as Necklace} />}
   </svg>
 }

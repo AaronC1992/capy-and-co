@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, PointerEvent } from 'react'
-import type { ClipKind, DyeMode, HairAirEdit, HairCurlEdit, HairLengthEdit, Look, SalonAction, Tool, WearSlot } from '../game/model'
-import { applyHairAir, applyHairCurl, applyHairLengths, CHARACTERS, isDressed, MAX_CLIPS, STAGE, STRAND_COUNT } from '../game/model'
+import type { ClipKind, HairAirEdit, HairCurlEdit, HairLengthEdit, Look, SalonAction, Tool, WearSlot } from '../game/model'
+import { applyHairAir, applyHairCurl, applyHairLengths, applyHairSpray, CHARACTERS, isDressed, MAX_CLIPS, STAGE, STRAND_COUNT } from '../game/model'
+import { sprayStroke, sprayTargets } from '../game/colorSpray'
 import { canWearAt, clipAt, clipPosition, clipUnder, isWearable, nextClipSpot, wornSpot, wornUnder } from '../game/accessories'
 import { hitHairStroke, strandPoints } from '../game/hair'
 import type { Point } from '../game/hair'
@@ -11,18 +12,20 @@ import type { Sound } from '../game/audio'
 import { CLIP_LABELS } from './Accessories'
 import type { Lifted } from './Accessories'
 import { SalonRoom } from './SalonRoom'
+import { SoapBubble } from './SoapBubble'
+import type { FloatingBubble } from './SoapBubble'
 import { Icon } from './Icon'
 import { useHairMotion } from './useHairMotion'
 import { cutHairStroke, HairGrowth } from '../game/hairEditing'
 import { HairBlower } from '../game/hairBlower'
 import { HairComb } from '../game/hairComb'
 import { HairCurler } from '../game/hairCurl'
-import { HairSprayer } from '../game/hairSprayer'
+import { HairSprayer, sprayJetAt } from '../game/hairSprayer'
 import type { SprayJet } from '../game/hairSprayer'
 import { soakedOffsets } from '../game/hairDroop'
 import { warmHeadShape } from '../game/headShape'
 import type { AirJet } from '../game/hairWind'
-import { addShape } from '../game/hairLayout'
+import { addShape, isBald } from '../game/hairLayout'
 import type { StrandPose } from '../game/hairLayout'
 import { BodyTouch, isFaceSpot, isReaction, REACTION_TIMES, reactionFor, spotAt } from '../game/reactions'
 import type { BodySpot, Reaction } from '../game/reactions'
@@ -33,7 +36,6 @@ interface Props {
   look: Look
   tool: Tool
   color: string
-  dye: DyeMode
   // On the Dress up tab, touching the capybara puts on clips instead of styling the hair.
   decorating: boolean
   clip: ClipKind
@@ -51,10 +53,10 @@ export const TOOL_HINTS: Record<Tool, string> = {
   snip: 'Drag to cut right where your finger goes. Cut down to the scalp to go bald!',
   grow: 'Hold to grow! Slide to another patch of hair, even bare scalp.',
   curl: 'Hold your finger on the hair. The longer you hold, the curlier it gets!',
-  soap: 'Rub on fluffy soap! Bubbles stay until you wash.',
+  soap: 'Rub the hair to make bubbles. Tap a floating bubble to pop it!',
   wash: 'Hold and swipe to spray! Wet hair rinses clean and hangs straight down.',
   blower: 'Hold and swipe! The air blows the hair around and makes it flap.',
-  color: 'Paint the hair! Try dipped tips, a fade, rainbow or glitter.',
+  color: 'Tap for a spot of color, or drag to spray a streak.',
 }
 
 // How the capybara reacts to each tool: soap tickles, water makes it squint, snips are a little surprising.
@@ -81,6 +83,8 @@ interface HairGesture {
   blower: HairBlower | null
   comb: HairComb | null
   sprayer: HairSprayer | null
+  sprayTargets: Point[][] | null
+  nextBubbleAt: number
 }
 
 // A clip (by its number), or the hat, glasses or headband, being carried by a finger. It only moves if the finger
@@ -107,7 +111,7 @@ interface Feeling {
   busy: boolean
 }
 
-export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onStyle, canUndo, graphics = 'high', fps = 60, active = true }: Props) {
+export function Studio({ look, tool, color, decorating, clip, dispatch, onStyle, canUndo, graphics = 'high', fps = 60, active = true }: Props) {
   const panelRef = useRef<HTMLElement>(null)
   const inView = useInView(panelRef)
   const rendering = active && inView
@@ -127,6 +131,9 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
   const [dragging, setDragging] = useState(false)
   const [airflow, setAirflow] = useState<AirJet | null>(null)
   const [spray, setSpray] = useState<SprayJet | null>(null)
+  const [bubbles, setBubbles] = useState<FloatingBubble[]>([])
+  const nextBubbleId = useRef(0)
+  const removeBubble = useCallback((id: number) => setBubbles(items => items.filter(item => item.id !== id)), [])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const friend = CHARACTERS.find((c) => c.id === look.character)!
   const full = look.clips.length >= MAX_CLIPS
@@ -154,6 +161,7 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
     setSpray(null)
     setLifted(null)
     setBinning(false)
+    setBubbles([])
   }, [look.character, tool, decorating, reset])
   // The sprayer measures hair against the head's outline; build it before the first spray so that touch isn't slow.
   useEffect(() => { if (tool === 'wash') warmHeadShape() }, [tool])
@@ -208,6 +216,16 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
     point.x = event.clientX
     point.y = event.clientY
     return point.matrixTransform(matrix.inverse())
+  }
+
+  function releaseBubbles(point: Point) {
+    const matrix = svgRef.current?.getScreenCTM()
+    const box = panelRef.current?.getBoundingClientRect()
+    if (!matrix || !box?.width || !box.height) return
+    const at = new DOMPoint(point.x, point.y).matrixTransform(matrix)
+    const x = (at.x - box.left) * 100 / box.width, y = (at.y - box.top) * 100 / box.height
+    const pair = [0, 1].map(() => ({ id: nextBubbleId.current++, x, y }))
+    setBubbles(items => items.length >= 8 ? items : [...items, ...pair].slice(0, 8))
   }
 
   // Whether the finger is over the trash can. The can sits outside the picture, so it is measured on the screen.
@@ -368,15 +386,31 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
       animate()
       return
     }
-    // The brush only touches the hair directly under the fingertip; other tools affect a wider patch.
+    if (current.sprayTargets) {
+      const edits = sprayStroke(current.look, current.sprayTargets, current.last, point, color)
+      if (edits.length) {
+        dispatch({ type: 'spray', edits, checkpoint: !current.started })
+        current.look = applyHairSpray(current.look, edits)
+        markEdited(current, edits.map(({ index }) => index))
+      }
+      current.last = point
+      setSpray(sprayJetAt(point, color))
+      return
+    }
     const hits = tool === 'brush' ? motion.current.drag(look, current.last, point) : hitHairStroke(look, current.last, point, motion.current.offsets())
-    if (tool === 'color') motion.current.drag(look, current.last, point)
+    if (tool === 'soap' && hits.length) {
+      const now = performance.now()
+      if (now >= current.nextBubbleAt) {
+        releaseBubbles(point)
+        current.nextBubbleAt = now + 420
+      }
+    }
     const fresh = hits.filter((index) => !current.touched.has(index))
     if (fresh.length) {
       if (tool === 'brush') {
         dispatch({ type: 'pose', locks: fresh.map((index) => ({ index, flow: look.hair[index].flow })), checkpoint: !current.started })
       } else {
-        dispatch({ type: 'style', tool, strands: fresh, color, dye, direction: 0, checkpoint: !current.started })
+        dispatch({ type: 'style', tool, strands: fresh, color, direction: 0, checkpoint: !current.started })
       }
       current.started = true
       fresh.forEach((index) => current.touched.add(index))
@@ -504,6 +538,8 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
       blower: tool === 'blower' ? new HairBlower(look, point, performance.now(), matchMedia('(prefers-reduced-motion: reduce)').matches) : null,
       comb: tool === 'comb' ? new HairComb(point) : null,
       sprayer: tool === 'wash' ? new HairSprayer(look, point, performance.now()) : null,
+      sprayTargets: tool === 'color' ? sprayTargets(look, motion.current.offsets()) : null,
+      nextBubbleAt: 0,
     }
     stroke(point)
   }
@@ -572,7 +608,8 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
   function styleAll() {
     finish()
     reset()
-    dispatch({ type: 'style', tool, strands: Array.from({ length: STRAND_COUNT }, (_, i) => i), color, dye, direction: 0.6, checkpoint: true })
+    dispatch({ type: 'style', tool, strands: Array.from({ length: STRAND_COUNT }, (_, i) => i), color, direction: 0.6, checkpoint: true })
+    if (tool === 'soap' && look.hair.some(strand => !isBald(strand.length))) releaseBubbles({ x: STAGE.width / 2, y: 145 })
     if (tool === 'wash') {
       // A soaked head hangs down all over, the same as hair the spray has reached.
       const edits = look.hair.map((strand, index) => ({ index, shape: addShape(strand.shape, soakedOffsets(strandPoints(strand, index))) ?? null }))
@@ -587,14 +624,15 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
     finish()
     dropCarried(null)
     reset()
+    setBubbles([])
     dispatch({ type })
   }
 
   return <section ref={panelRef} data-rendering={rendering} data-fps={fps} className={`studio-panel tool-${tool} ${decorating ? 'decorating' : ''}`} aria-label="Interactive hair studio">
     <SalonRoom />
     <div className="studio-actions">
-      <button className="round-button" title="Undo last change" aria-label="Undo last change" disabled={!canUndo} onClick={() => restore('undo')}><Icon name="undo" /></button>
-      <button className="round-button" title="Start this look again (you can undo)" aria-label="Reset this look" onClick={() => restore('reset')}><Icon name="reset" /></button>
+      <button className="round-button" aria-label="Undo last change" disabled={!canUndo} onClick={() => restore('undo')}><Icon name="undo" /></button>
+      <button className="round-button" aria-label="Reset this look" onClick={() => restore('reset')}><Icon name="reset" /></button>
     </div>
     <Capybara
       look={look}
@@ -667,7 +705,7 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
         else styleAll()
       }}
     />
-    <div className="studio-tip"><Icon name="sparkles" size={17} /><span>{hint}</span></div>
+    {bubbles.map(bubble => <SoapBubble key={bubble.id} bubble={bubble} onGone={removeBubble} onPop={() => onStyle('pop')} />)}
     {decorating && <div ref={trashRef} className={`trash-can ${lifted ? 'ready' : ''} ${binning ? 'over' : ''}`} data-testid="trash-can">
       <Icon name="trash" size={24} />
       <span>{binning ? 'Let go to take it off!' : 'Drop here to take off'}</span>

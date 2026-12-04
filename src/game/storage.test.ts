@@ -3,6 +3,7 @@ import { addPhoto, freshSave, isLook, loadGame, MAX_PHOTOS, saveGame, STORAGE_KE
 import type { StoragePort } from './storage'
 import { createLook, HAIR_GROUP_COUNT, MAX_CLIPS, STRAND_COUNT } from './model'
 import { HAIR_SHAPE_LIMIT, MAX_LENGTH, MIN_LENGTH } from './hairLayout'
+import { brushNail } from './nails'
 import type { Scene } from './photoBooth'
 
 function memoryStorage(): StoragePort {
@@ -14,6 +15,26 @@ afterEach(() => vi.restoreAllMocks())
 describe('local persistence', () => {
   it('starts a fresh, silent salon when storage is empty', () => {
     expect(loadGame(memoryStorage())).toEqual({ data: freshSave(), error: null })
+  })
+  it('preserves polished nails and jewelry in pictures, and opens older looks with bare nails', () => {
+    const data = freshSave()
+    const storage = memoryStorage()
+    const look = data.looks.mochi
+    const tip = { x: 0, y: 10 }
+    const design = brushNail('Rose', tip, tip, 3, 'Sky')
+    look.nails = look.nails.map((_, i) => i === 3 ? 'Clover' : i === 13 ? design : null)
+    look.necklace = 'locket'
+    look.bracelet = 'heart'
+    data.photos = addPhoto([], look, 'nails', '2026-01-01T12:00:00Z')
+    expect(saveGame(storage, data)).toBeNull()
+    expect(loadGame(storage)).toEqual({ data, error: null })
+    const { nails, necklace, bracelet, ...older } = look
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...data, looks: { ...data.looks, mochi: older } }))
+    const loaded = loadGame(storage)
+    expect(loaded.error).toBeNull()
+    expect(loaded.data.looks.mochi).toEqual(createLook('mochi'))
+    expect(loaded.data.photos[0].look).toMatchObject({ nails, necklace, bracelet })
+    for (const bad of [{ nails: [null] }, { nails: nails.map(() => 'not polish') }, { nails: nails.map(() => ({ pixels: '.' })) }, { nails: nails.map(() => ({ pixels: 'z'.repeat(68 * 80) })) }, { bracelet: 'locket' }, { necklace: 'bangle' }]) expect(isLook({ ...look, ...bad })).toBe(false)
   })
   it('round-trips every friend, selection, gallery and sound setting', () => {
     const storage = memoryStorage()
@@ -157,11 +178,12 @@ describe('local persistence', () => {
     const hair = data.looks.biscuit.hair
     hair[2] = { ...hair[2], color: '#abcdef', tip: '#f0d878' }
     hair[3] = { ...hair[3], tip: '#9fcb8b', fade: true, glitter: true }
-    hair[4] = { ...hair[4], rainbow: true }
+    hair[4] = { ...hair[4], rainbow: true, spray: [null, '#8cbfc4', null, '#b39ddb'], glitterMask: [false, true] }
     data.photos = addPhoto([], data.looks.biscuit, 'fancy', '2026-01-01T12:00:00Z')
     expect(saveGame(storage, data)).toBeNull()
     expect(loadGame(storage)).toEqual({ data, error: null })
-    for (const invalid of [{ tip: 'gold' }, { tip: 7 }, { tip: null }, { fade: 'yes' }, { rainbow: 1 }, { glitter: 'on' }]) {
+    for (const invalid of [{ tip: 'gold' }, { tip: 7 }, { tip: null }, { fade: 'yes' }, { rainbow: 1 }, { glitter: 'on' },
+      { spray: ['url(#x)'] }, { glitterMask: [1] }, { spray: new Array(300).fill('#abcdef') }]) {
       const look = createLook('mochi')
       expect(isLook({ ...look, hair: look.hair.map((strand, i) => i === 5 ? { ...strand, ...invalid } : strand) })).toBe(false)
     }

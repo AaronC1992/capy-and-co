@@ -1,5 +1,8 @@
 import { HAIR_GROUP_COUNT, HAIR_POINTS, HAIR_SHAPE_LENGTH, isBald, MAX_LENGTH, MIN_LENGTH, normalizeShape, resizeShape, STRAND_COUNT, STRANDS_PER_GROUP, strandReach } from './hairLayout'
 import type { HairShape } from './hairLayout'
+import { spraySlotCount } from './dye'
+import { freshNails, isNails } from './nails'
+import type { Nails } from './nails'
 
 export { HAIR_GROUP_COUNT, STRAND_COUNT, STRANDS_PER_GROUP }
 
@@ -15,13 +18,17 @@ export type Tool = 'brush' | 'comb' | 'snip' | 'grow' | 'curl' | 'soap' | 'wash'
 export const HATS = ['none', 'crown', 'party', 'beanie', 'sunhat', 'tophat', 'cowboy', 'chef', 'witch', 'pirate', 'cap', 'tiara', 'strawberry'] as const
 export const GLASSES = ['none', 'round', 'hearts', 'stars', 'shades', 'cateye', 'goggles', 'monocle', 'disguise', 'rainbow'] as const
 export const HEADBANDS = ['none', 'ribbon', 'bunny', 'kitty', 'flowers', 'unicorn', 'bee', 'bear', 'antlers', 'halo'] as const
+export const BRACELETS = ['none', 'bangle', 'candy', 'pearl', 'heart'] as const
+export const NECKLACES = ['none', 'locket', 'star', 'pearl', 'crystal'] as const
 export const CLIP_KINDS = ['bow', 'daisy', 'star', 'cherries', 'heart', 'butterfly', 'moon', 'rainbow', 'strawberry', 'shell', 'snowflake', 'ladybug'] as const
 export const MAX_CLIPS = 12
 export type Hat = typeof HATS[number]
 export type Glasses = typeof GLASSES[number]
 export type Headband = typeof HEADBANDS[number]
+export type Bracelet = typeof BRACELETS[number]
+export type Necklace = typeof NECKLACES[number]
 export type ClipKind = typeof CLIP_KINDS[number]
-export const WEARABLES = { hat: HATS, glasses: GLASSES, headband: HEADBANDS } as const
+export const WEARABLES = { hat: HATS, glasses: GLASSES, headband: HEADBANDS, bracelet: BRACELETS, necklace: NECKLACES } as const
 export type WearSlot = keyof typeof WEARABLES
 export const LASHES = ['none', 'natural', 'long', 'curly', 'doll', 'sparkle', 'rainbow'] as const
 export const EYESHADOWS = ['none', 'pink', 'lilac', 'sky', 'peach', 'gold', 'rainbow'] as const
@@ -82,6 +89,9 @@ export interface Strand {
   // Rainbow hair runs through every rainbow color from root to tip, ignoring `color` and `tip`.
   rainbow?: boolean
   glitter?: boolean
+  // Local spray, in small sections measured from the root. Missing sections show the original dye.
+  spray?: readonly (string | null)[]
+  glitterMask?: readonly boolean[]
 }
 
 // A clip where it was put. A clip put on the hair holds the lock `strand` at its point `step`, and moves with it.
@@ -105,6 +115,9 @@ export interface Look {
   hat: Hat
   glasses: Glasses
   headband: Headband
+  bracelet: Bracelet
+  necklace: Necklace
+  nails: Nails
   clips: Clip[]
   // Where the hat, glasses or headband was moved to; anything not listed sits where it usually does.
   placed?: Partial<Record<WearSlot, Spot>>
@@ -139,6 +152,14 @@ export interface HairCurlEdit {
   curl: number
 }
 
+export type HairSprayEdit = Pick<Strand, 'spray' | 'glitterMask'> & { index: number }
+
+export function validSprayLayers(spray: unknown, glitterMask: unknown, length: number, index: number): boolean {
+  const count = spraySlotCount(length, index)
+  return (spray === undefined || (Array.isArray(spray) && spray.length <= count && spray.every((cell: unknown) => cell === null || (typeof cell === 'string' && HEX_COLOR.test(cell)))))
+    && (glitterMask === undefined || (Array.isArray(glitterMask) && glitterMask.length <= count && glitterMask.every((cell: unknown) => typeof cell === 'boolean')))
+}
+
 export interface HairAirEdit {
   index: number
   // Omit to leave the strand as damp as it is.
@@ -165,7 +186,9 @@ export type SalonAction =
   | { type: 'lengths'; edits: HairLengthEdit[]; checkpoint: boolean }
   | { type: 'curl'; edits: HairCurlEdit[]; checkpoint: boolean }
   | { type: 'air'; edits: HairAirEdit[]; checkpoint: boolean }
+  | { type: 'spray'; edits: HairSprayEdit[]; checkpoint: boolean }
   | { type: 'wear'; slot: WearSlot | MakeupSlot; item: string }
+  | { type: 'polish'; nails: Nails; checkpoint: boolean }
   // Moves the hat, glasses or headband being worn so it sits at `x`, `y` (see `wornSpot`).
   | { type: 'place'; slot: WearSlot; x: number; y: number }
   // Every clip being worn, after one was put on, moved or taken off.
@@ -184,6 +207,9 @@ export function createLook(character: CharacterId): Look {
     hat: 'none',
     glasses: 'none',
     headband: 'none',
+    bracelet: 'none',
+    necklace: 'none',
+    nails: freshNails(),
     clips: [],
     lashes: 'none',
     eyeshadow: 'none',
@@ -215,7 +241,7 @@ function movedBack(look: Look, slot: WearSlot): Look {
 
 // Whether the capybara has any clip, hat, glasses or headband on that `undress` could take off.
 export function isDressed(look: Look): boolean {
-  return look.clips.length > 0 || look.hat !== 'none' || look.glasses !== 'none' || look.headband !== 'none'
+  return look.clips.length > 0 || look.hat !== 'none' || look.glasses !== 'none' || look.headband !== 'none' || look.bracelet !== 'none' || look.necklace !== 'none'
 }
 
 function remember(state: SalonState): Look[] {
@@ -232,7 +258,21 @@ function withShape(strand: Strand, shape: HairShape | undefined): Strand {
 
 // Resizes a strand without losing the brushed pose, which goes with the hair.
 function resized(strand: Strand, index: number, length: number): Strand {
-  return withShape({ ...strand, length }, resizeShape(strand.shape, index, strandReach(strand.length, index), strandReach(length, index)))
+  return withShape(withLength(strand, index, length), resizeShape(strand.shape, index, strandReach(strand.length, index), strandReach(length, index)))
+}
+
+function withLength(strand: Strand, index: number, length: number): Strand {
+  const next = { ...strand, length }
+  const count = spraySlotCount(length, index)
+  if (strand.spray && strand.spray.length > count) {
+    next.spray = strand.spray.slice(0, count)
+    if (!next.spray.some(Boolean)) delete next.spray
+  }
+  if (strand.glitterMask && strand.glitterMask.length > count) {
+    next.glitterMask = strand.glitterMask.slice(0, count)
+    if (!next.glitterMask.some(Boolean)) delete next.glitterMask
+  }
+  return next
 }
 
 // Hair cut right down to the scalp is gone, and its brushed pose, soap, water, curls, dyed tips and glitter go with it.
@@ -246,16 +286,22 @@ function withoutDye(strand: Strand): Strand {
   delete next.tip
   delete next.fade
   delete next.rainbow
+  delete next.spray
   return next
 }
 
 export function isDyed(strand: Strand, natural: string): boolean {
-  return strand.color !== natural || strand.tip !== undefined || strand.rainbow === true || strand.glitter === true
+  return strand.color !== natural || strand.tip !== undefined || strand.rainbow === true || strand.glitter === true || !!strand.spray || !!strand.glitterMask
 }
 
 // Paints one lock. Glitter is added over whatever color is there; rainbow and plain colors replace the old dye.
 export function dyeStrand(strand: Strand, paint: string, mode: DyeMode = 'whole'): Strand {
-  if (paint === GLITTER) return strand.glitter ? strand : { ...strand, glitter: true }
+  if (paint === GLITTER) {
+    if (strand.glitter) return strand
+    const next = { ...strand, glitter: true }
+    delete next.glitterMask
+    return next
+  }
   if (paint === RAINBOW) return { ...withoutDye(strand), rainbow: true }
   if (!HEX_COLOR.test(paint)) return strand
   if (mode === 'whole') return { ...withoutDye(strand), color: paint }
@@ -266,6 +312,7 @@ export function dyeStrand(strand: Strand, paint: string, mode: DyeMode = 'whole'
 function rinse(strand: Strand, natural: string): Strand {
   const next = { ...withoutDye(strand), color: natural, curl: 0, soapy: false }
   delete next.glitter
+  delete next.glitterMask
   return next
 }
 
@@ -310,7 +357,7 @@ export function applyHairLengths(look: Look, edits: HairLengthEdit[]): Look {
       : normalizeShape(edit.shape)
     if (length === strand.length && bendX === strand.bendX && bendY === strand.bendY && shape === strand.shape) return strand
     changed = true
-    return withShape({ ...strand, length, ...(bendX === undefined ? {} : { bendX }), ...(bendY === undefined ? {} : { bendY }) }, shape)
+    return withShape({ ...withLength(strand, index, length), ...(bendX === undefined ? {} : { bendX }), ...(bendY === undefined ? {} : { bendY }) }, shape)
   })
   return changed ? { ...look, hair } : look
 }
@@ -352,6 +399,17 @@ export function applyHairAir(look: Look, edits: HairAirEdit[]): Look {
   return changed ? { ...look, hair } : look
 }
 
+export function applyHairSpray(look: Look, edits: HairSprayEdit[]): Look {
+  let hair: Strand[] | undefined
+  for (const { index, spray, glitterMask } of edits) {
+    const strand = look.hair[index]
+    if (!strand || isBald(strand.length) || (!spray && !glitterMask) || !validSprayLayers(spray, glitterMask, strand.length, index)) continue
+    hair ??= [...look.hair]
+    hair[index] = { ...hair[index], ...(spray && { spray }), ...(glitterMask && { glitterMask }) }
+  }
+  return hair ? { ...look, hair } : look
+}
+
 export function salonReducer(state: SalonState, action: SalonAction): SalonState {
   const current = state.looks[state.active]
   if (action.type === 'select') return action.character === state.active ? state : { ...state, active: action.character, history: [] }
@@ -370,6 +428,10 @@ export function salonReducer(state: SalonState, action: SalonAction): SalonState
     const next = action.item === 'none' && Object.hasOwn(WEARABLES, action.slot) ? movedBack(worn, action.slot as WearSlot) : worn
     return { ...state, looks: { ...state.looks, [state.active]: next }, history: remember(state) }
   }
+  if (action.type === 'polish') {
+    if (!isNails(action.nails) || action.nails.every((finish, i) => finish === current.nails[i])) return state
+    return { ...state, looks: { ...state.looks, [state.active]: { ...current, nails: action.nails } }, history: action.checkpoint ? remember(state) : state.history }
+  }
   if (action.type === 'place') {
     if (!Object.hasOwn(WEARABLES, action.slot) || current[action.slot] === 'none' || !Number.isFinite(action.x) || !Number.isFinite(action.y)) return state
     const spot = { x: round1(Math.max(0, Math.min(STAGE.width, action.x))), y: round1(Math.max(0, Math.min(STAGE.height, action.y))) }
@@ -383,7 +445,7 @@ export function salonReducer(state: SalonState, action: SalonAction): SalonState
   }
   if (action.type === 'undress') {
     if (!isDressed(current)) return state
-    const bare: Look = { ...current, clips: [], hat: 'none', glasses: 'none', headband: 'none' }
+    const bare: Look = { ...current, clips: [], hat: 'none', glasses: 'none', headband: 'none', bracelet: 'none', necklace: 'none' }
     delete bare.placed
     return { ...state, looks: { ...state.looks, [state.active]: bare }, history: remember(state) }
   }
@@ -403,6 +465,10 @@ export function salonReducer(state: SalonState, action: SalonAction): SalonState
     const next = applyHairAir(current, action.edits)
     return next === current ? state : { ...state, looks: { ...state.looks, [state.active]: next }, history: action.checkpoint ? remember(state) : state.history }
   }
+  if (action.type === 'spray') {
+    const next = applyHairSpray(current, action.edits)
+    return next === current ? state : { ...state, looks: { ...state.looks, [state.active]: next }, history: action.checkpoint ? remember(state) : state.history }
+  }
   if (action.type === 'pose') {
     const locks = new Map(action.locks.filter(({ index, flow, bendX, bendY, shape }) => Number.isInteger(index) && index >= 0 && index < STRAND_COUNT && Number.isFinite(flow)
       && (bendX === undefined || Number.isFinite(bendX)) && (bendY === undefined || Number.isFinite(bendY))
@@ -420,6 +486,7 @@ export function salonReducer(state: SalonState, action: SalonAction): SalonState
     if (hair.every((strand, index) => strand === current.hair[index])) return state
     return { ...state, looks: { ...state.looks, [state.active]: { ...current, hair } }, history: action.checkpoint ? remember(state) : state.history }
   }
+
   const selected = new Set(action.strands.filter((i) => i >= 0 && i < STRAND_COUNT))
   if (!selected.size) return state
   const hair = current.hair.map((strand, i): Strand => {
