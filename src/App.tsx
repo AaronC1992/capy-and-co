@@ -11,6 +11,7 @@ import { addPhoto, loadGame, SAVE_VERSION, saveGame } from './game/storage'
 import type { StoragePort } from './game/storage'
 import { SalonAudio } from './game/audio'
 import type { Sound } from './game/audio'
+import { RADIO_SONGS } from './game/radio'
 import { castOf, freshScene, MAX_CAST } from './game/photoBooth'
 import { Icon } from './components/Icon'
 import { Studio } from './components/Studio'
@@ -182,11 +183,24 @@ export default function App() {
     setSound(!sound)
   }
 
+  function radioFailure(error: unknown) {
+    console.warn('The radio could not play a song:', error)
+    setAudioError('The radio songs could not play in this browser. Everyone can still dance.')
+  }
+
+  // The radio plays real songs while it is on, Sound is on and the game is on screen.
   useEffect(() => {
-    if (!home.musicPlaying || !sound) return
-    const timer = setInterval(() => { void audio.play('music').catch(soundFailure) }, 620)
-    return () => clearInterval(timer)
-  }, [audio, home.musicPlaying, sound])
+    if (!home.musicPlaying || !sound || !visible) return
+    void audio.startRadio(RADIO_SONGS, radioFailure)
+    // A saved radio can come back on before the first tap, and phones keep it quiet until one.
+    const wake = () => { void audio.wake().catch(radioFailure) }
+    const events = ['pointerdown', 'pointerup', 'keydown'] as const
+    for (const event of events) window.addEventListener(event, wake, true)
+    return () => {
+      for (const event of events) window.removeEventListener(event, wake, true)
+      audio.stopRadio()
+    }
+  }, [audio, home.musicPlaying, sound, visible])
 
   // The photo shoot starts with whoever is in the living room, the selected friend first; the booth lets the player change who is in it.
   function openBooth() {
@@ -251,7 +265,7 @@ export default function App() {
     if (home.room !== 'living-room') return
     if (!home.musicPlaying) {
       setDanceSeed(newDanceSeed())
-      playSound('music')
+      if (sound) void audio.wake().catch(radioFailure)
     }
     setHome(previous => homeReducer(previous, { type: 'music' }, state.active ?? null))
   }
@@ -488,7 +502,7 @@ export default function App() {
           <div className="help-step"><span>4</span><div><h3>Polish their paws.</h3><p>In the bathroom, carry the nail polish bottle from the beauty cabinet to a friend to open a close-up of their paws. Pick a color beside it, then tap for a dot or drag for a stripe, and switch colors to draw on the same nail. Choose a fine brush and zoom in for details. Polish remover erases only where you brush.</p></div></div>
           <div className="help-step"><span>5</span><div><h3>Say capy!</h3><p>In the living room, tap the camera on its tripod to start picture mode. Choose who is in the picture, up to three friends, then pick a backdrop, a frame, a color look and an effect. Add stickers by tapping the picture, drag them around, and make them bigger, turn them or flip them. Write a few words under it, then Snap! Open My gallery from any room to see or download it.</p></div></div>
           <div className="help-step"><span>6</span><div><h3>Play around the house.</h3><p>Tap any lamp to turn it off or on. In the living room, tap the radio on the mantel: a disco ball lowers from the ceiling and everyone dances. Tap the radio again to stop the music and send the ball back up. Drag the teddy from the window bench, the bunny from the basket, or the sleepy capybara from the bedroom pillow onto a friend for a cuddle. Awake friends hug and kiss their toy, then hold it in one paw. A sleeping friend keeps it beside their pillow. Drag it to another friend to share, or onto the floor to put it back. In the bedroom, drag a friend onto the mattress for a nap. Drag them out to wake them, or use the arrow keys on their name to move into or out of bed. In the kitchen, drag food or a drink from a shelf or the table onto any friend. With a keyboard, choose a friend, Tab to a toy, food or drink, and press Enter or Space. There are no meters, countdowns or penalties.</p></div></div>
-          <div className="parent-note"><h3>A note for grown-ups</h3><p>No ads, accounts, purchases, or tracking. Looks stay on this device and browser, not in the cloud. Clearing browser data clears the gallery. Download favorites first. Sound is optional; the radio plays gentle synthesized notes when Sound is on.</p><p>Keyboard: Tab to controls, Enter or Space to use them. Tab to the room and use the left and right arrow keys to look around it. On a name tag, use the arrow keys to move that friend when no tool or clip is in hand. On the capybara, Enter applies the hair tool in hand, adds the clip in hand, or gives a playful boop when your hands are free. On a makeup tool, the blush brush or the polish bottle, Enter uses it on the selected friend. Escape closes this window.</p></div>
+          <div className="parent-note"><h3>A note for grown-ups</h3><p>No ads, accounts, purchases, or tracking. Looks stay on this device and browser, not in the cloud. Clearing browser data clears the gallery. Download favorites first. Sound is optional; with Sound on, the radio plays five kid-friendly instrumental songs, made with ElevenLabs Music, in random order.</p><p>Keyboard: Tab to controls, Enter or Space to use them. Tab to the room and use the left and right arrow keys to look around it. On a name tag, use the arrow keys to move that friend when no tool or clip is in hand. On the capybara, Enter applies the hair tool in hand, adds the clip in hand, or gives a playful boop when your hands are free. On a makeup tool, the blush brush or the polish bottle, Enter uses it on the selected friend. Escape closes this window.</p></div>
           <button className="primary-button" onClick={() => setModal(null)}>Let's play <Icon name="arrow" size={19} /></button>
         </div>}
     </Suspense></Modal>}

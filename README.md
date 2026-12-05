@@ -79,7 +79,7 @@ Updates download in the background and wait until every game tab/window is close
 - Each room fits from ceiling to floor. If the room is wider than your screen, drag or swipe the floor or walls to look around; a quick flick glides to a stop. The room opens on the selected friend, and choosing a friend from the roster scrolls them into view.
 - Visiting another room doesn't move anyone. When your hands are free, press on any friend and drag them anywhere in the room, right up to its edges. Carry a friend to the left or right side of the screen and the room scrolls along with them. A picked-up friend springs off the floor and dangles happily with a “Wheee!”, leaning back as you carry them, kicking their feet and flapping their ears while their shadow and ring stay on the floor. Let go and they land with a squash and a puff of dust. Near the right side of the screen the “Wheee!” bubble moves to the other side of their head so it stays in view. Tap a friend or their name tag to select them. The selected friend stands on a small green ring under their feet and has a filled name tag. Picking up a hair tool, spray can, or clip keeps every friend still, so styling never drags anyone away; tap its tile again to free your hands. With the keyboard, focus a name tag and use the arrow keys while nothing is in hand. Only the friend's own shape responds to a press, so the empty space around them doesn't grab anyone. Selecting a friend doesn't change their size or position.
 - Tap a lamp to turn it off or on, or focus it and press Enter or Space. The two living-room lamps, bedside lamp, bathroom mirror lamp, and kitchen pendant each remember their own setting.
-- In the **Living room**, drag the teddy from the window bench or the bunny from the toy basket onto a friend. They hug it, give it a kiss, and keep holding it in one paw until you drag it away (to another friend, or onto the floor to put it back). Tap the **radio** on the mantel: a mirrored disco ball lowers from the ceiling, spins and twinkles while everyone dances. Tap the radio again and the ball rises out of sight. The synthesized tune follows the Sound setting, which is on by default. Tap the **camera** on its tripod beside the floor lamp to start picture mode (see **Picture perfect!** below).
+- In the **Living room**, drag the teddy from the window bench or the bunny from the toy basket onto a friend. They hug it, give it a kiss, and keep holding it in one paw until you drag it away (to another friend, or onto the floor to put it back). Tap the **radio** on the mantel: a mirrored disco ball lowers from the ceiling, spins and twinkles while everyone dances. Tap the radio again and the ball rises out of sight. With Sound on (the default), the radio plays five kid-friendly instrumental songs made with ElevenLabs Music — ukulele pop, swing jazz, disco funk, a bluegrass hoedown, and 8-bit chiptune — picking one at random each time it is turned on and never the same song twice in a row. Tap the **camera** on its tripod beside the floor lamp to start picture mode (see **Picture perfect!** below).
 - In the **Kitchen**, drag food or a drink from the table or shelves onto any friend, not just the selected one. Hold it near the screen edge to reach a friend farther away. Drop it elsewhere to put it back; there's always another portion. The six foods include apple slices, berries, oat bites, watermelon, carrots and cucumber. Drinks are water, apple juice and strawberry smoothies. Friends chew or sip with matching sounds if Sound is on. With a keyboard, select a friend, Tab to an item and press Enter or Space to serve it.
 - In the **Bedroom**, drag the **sleepy capybara plushie** from the pillow onto a friend. They hug and kiss it, then hold it in one paw. Drag it to another friend to share or onto the floor to return it to the pillow. Release a friend on the mattress to tuck them under the quilt with their toy beside them. Drag them out to wake them, or focus their name and use the arrow keys to move onto the bed or get up. Friends can share the bed. There are no hunger meters, timers, or penalties.
 - Choose any resident who is at home. Each friend keeps a separate hairstyle and look.
@@ -113,7 +113,7 @@ Updates download in the background and wait until every game tab/window is close
   **Snap!** flashes and saves the picture to My gallery, with everyone in it. Tapping the empty picture adds a sticker only on the Stickers tab. The booth keeps your backdrop, frame, stickers, and other choices for the next picture until you reload, but starts with the friends who are in the living room.
 - **Download:** export an 800 x 1000 PNG of the picture with its caption, including the filter, frame, stickers, and every friend in the picture. Use a full browser; embedded IDE previews can block downloads.
 - **Reactions:** the capybara reacts to what you do: a happy smile for brushing, combing, growing, curling, coloring, and clipping on clips, a surprised look at a snip, giggles from soap, a squint under the sprayer and a shake to dry off after, and a breezy look in the blow-dryer. It also reacts to being touched anywhere the hair isn't: tap an eye and it flinches and squeezes that eye shut ("Hey!"), tap the nose and it sneezes ("Achoo!"), tap the belly and it jiggles ("Boing!"), and rub back and forth on an armpit or the belly to tickle it into a squirmy giggle ("Hee hee!"). Touching the hair always styles it instead. In Dress up, tapping an eye or the nose gets a reaction rather than a clip.
-- **Sound:** on by default for new games; the header **Sound** button turns it off and the choice is remembered in this browser. Every tool has its own gentle synthesized sound (growing climbs a little scale), plus a pop for dressing up and stickers, a chime for choosing a friend or a booth background, frame, or face, and a camera shutter for **Snap!**, and a squeak, an achoo, a boing, and giggles for the reactions. Held tools are spaced out so they hum along instead of buzzing.
+- **Sound:** on by default for new games; the header **Sound** button turns it off and the choice is remembered in this browser. Every tool has its own gentle synthesized sound (growing climbs a little scale), plus a pop for dressing up and stickers, a chime for choosing a friend or a booth background, frame, or face, and a camera shutter for **Snap!**, and a squeak, an achoo, a boing, and giggles for the reactions. Held tools are spaced out so they hum along instead of buzzing. The radio's songs are real recordings, played at an even volume beneath these sounds. They stop while the game is hidden or Sound is off; returning to the game or turning Sound back on starts another random song if the radio is still on.
 
 Keyboard support: Tab through controls, Enter/Space to activate. On the character, Enter/Space applies the current bathroom hair tool, adds a bedroom clip, or gives a boop when no tool is active. Tab to the room and use the left and right arrow keys to look around it; moving a friend with the arrow keys keeps them in view. Escape closes a dialog.
 
@@ -130,7 +130,7 @@ Older 13-lock saves and gallery pictures are automatically expanded into 65 fine
 - A different browser, device, URL origin, or port has its own gallery.
 - Storage errors are shown visibly; gameplay remains available in memory.
 - Download favorite pictures to keep them independently of browser storage.
-- There are no remote fonts, image downloads, or game API calls.
+- There are no remote fonts, image downloads, or game API calls. The radio songs are bundled with the game, so they also play offline.
 
 ## Project map
 
@@ -139,6 +139,7 @@ src/
   main.tsx                 Bootstrap and render error boundary
   App.tsx                  Salon orchestration and persistence lifecycle
   styles.css               Responsive interface and reduced-motion support
+  assets/radio/            The five ElevenLabs Music radio songs (30-second instrumental MP3s)
   components/
     Capybara.tsx           Original scalable character, its faces and reactions, outfits, and accessories
     Accessories.tsx        Hats, glasses, headbands, and clips, and their picker icons
@@ -200,13 +201,16 @@ src/
     photoBooth.ts          Booth scenes: backdrops, frames, faces, stickers, filters, effects, captions, and who sits where
     storage.ts             Versioned save validation and local persistence
     exportPhoto.ts         Self-contained SVG to PNG export of a booth picture and its caption
-    audio.ts               Lazy Web Audio lifecycle and each tool's synthesized sound
+    audio.ts               Lazy Web Audio lifecycle, each tool's synthesized sound, and the radio's song player
+    radio.ts               The radio's song list and the loudness that evens out their volume
     performance.ts         Graphics selection, preference validation, and frame pacing
 pwa/
   plugin.ts                Build-time versioned precache generation
   service-worker.js        Scope-isolated, complete-release offline caching
 public/
   manifest.webmanifest     Install metadata and relative icon/start URLs
+scripts/
+  generate-radio-music.mjs Composes the radio songs with the ElevenLabs Music API (keeps their prompts)
 docs/
   ARCHITECTURE.md
   DEVELOPMENT_STATUS.md
@@ -227,8 +231,19 @@ Room tests cover the popup roster, selected-only editing, empty rooms, multiple 
 
 Browser verification and the real-device checklist are recorded in [Development status](docs/DEVELOPMENT_STATUS.md). See [Architecture](docs/ARCHITECTURE.md) for the interaction and persistence design.
 
+## Radio songs
+
+The songs in `src/assets/radio/` were composed once with the ElevenLabs Music API (`music_v2_5`, 30 seconds, instrumental only, 128 kbps MP3) and ship with the game; playing needs no key or network. To replace them, put `ELEVENLABS_API_KEY=...` in a Git-ignored `.env.local` (never in a `VITE_` variable) and run:
+
+```powershell
+node --env-file=.env.local scripts/generate-radio-music.mjs --force            # all five songs
+node --env-file=.env.local scripts/generate-radio-music.mjs --force pixel-party # just one
+```
+
+Each song uses ElevenLabs Music credits. Then measure the new file's loudness (for example `ffmpeg -i song.mp3 -af ebur128 -f null -`) and update its `lufs` in `src/game/radio.ts`, so it plays as loud as the others.
+
 ## Current boundaries
 
-This is an installable 2D web prototype, not a native app. Kitchen portions restock; there is no cooking mini-game, ingredient inventory, or automatic need decay. The radio plays synthesized notes only while Sound is enabled; the dancing does not depend on Sound. Hair is a set of bendable strands driven by a simple spring model, not a full physical simulation, so strands do not collide or tangle with each other. A head where every strand is curly and the blow-dryer is sweeping across it is the heaviest thing the game draws; Low graphics reduces painting work, but cannot guarantee 30 FPS on every device or hairstyle. There is no cloud gallery or multiplayer. Actual iPad/Android hardware testing is still needed before calling it device-certified.
+This is an installable 2D web prototype, not a native app. Kitchen portions restock; there is no cooking mini-game, ingredient inventory, or automatic need decay. The radio plays its five 30-second songs only while Sound is enabled; the dancing does not depend on Sound. Hair is a set of bendable strands driven by a simple spring model, not a full physical simulation, so strands do not collide or tangle with each other. A head where every strand is curly and the blow-dryer is sweeping across it is the heaviest thing the game draws; Low graphics reduces painting work, but cannot guarantee 30 FPS on every device or hairstyle. There is no cloud gallery or multiplayer. Actual iPad/Android hardware testing is still needed before calling it device-certified.
 
 Suggested next milestone: try the live game with the intended player on a real tablet, then adjust tool sizing and feedback from that playtest.

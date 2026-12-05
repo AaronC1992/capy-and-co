@@ -35,7 +35,7 @@ The fantasy RPG/VR project was cancelled before implementation. The current deli
 - Whole-head styling, gesture-level undo, undoable reset.
 - Responsive desktop, tablet, and phone layouts that show just the game: a slim header over the friends, studio, and tools, with no banner or footer.
 - Keyboard controls, visible focus, modal focus containment, reduced motion.
-- Optional synthesized sound (on by default for new games, with a header button to turn it off), with its own sound for every tool, dressing up, and the camera, spaced out so held tools do not buzz.
+- Optional synthesized sound (on by default for new games, with a header button to turn it off), with its own sound for every tool, dressing up, and the camera, spaced out so held tools do not buzz. The living-room radio plays five kid-friendly instrumental songs made with ElevenLabs Music (ukulele pop, swing jazz, disco funk, a bluegrass hoedown, and 8-bit chiptune) in random order, bundled for offline play.
 - Local autosave and a 12-picture gallery with removal confirmation.
 - 800 x 1000 PNG picture generation, including the photo booth scene, every friend in a group photo, and a title.
 - Visible corrupt-save, storage-quota, audio, render, and export error handling.
@@ -52,7 +52,7 @@ Executed during implementation:
 | Check | Result |
 | --- | --- |
 | TypeScript strict checking | Passed |
-| Vitest | 415 tests passed across 26 files; exit code 0 |
+| Vitest | Full suite: 425 tests passed across 26 files; final radio edge-case checks: 7 passed; exit code 0 for both runs |
 | Vite production build | Passed |
 | Local server HTTP response | 200 |
 
@@ -493,6 +493,19 @@ Feedback: in the bedroom, the vanity should only show the accessories, not the c
 - Chromium on the Vite dev server (an isolated tab; the player's tabs were left alone and their save was restored byte-for-byte afterwards): the wardrobe offered only Outfits (28 tiles) and Hats (12 tiles), and the dresser offered Clips (12), Bracelets (4), Necklaces (4), Glasses (9), and Headbands (9). Escape closed the wardrobe popup and returned focus to the wardrobe door, and the dresser button was likewise the focused element after a clip pick closed its popup. Picking Bow in the dresser closed it and added a bow, and Mochi's label then read "Tap anywhere on Mochi to add a bow". Opening the dresser again showed Bow pressed, and picking it put it down.
 - Not verified: a touch device, and the layout of the popup at phone widths with the shorter category lists.
 
+### Radio songs from ElevenLabs Music
+
+Feedback: replace the radio music with music from ElevenLabs; make five kid-friendly songs in five different styles, and have the radio play one at random when it is turned on.
+
+- **Five songs.** `scripts/generate-radio-music.mjs` composed them once with the ElevenLabs Music API (`music_v2_5`, instrumental only, 30 seconds, 48 kHz 128 kbps MP3): sunny ukulele pop (118 BPM), a swing-jazz parade (160 BPM), disco funk (116 BPM), a bluegrass hoedown (138 BPM), and 8-bit chiptune (128 BPM). Every prompt starts with "Instrumental only.", asks for a happy song made for children or families, and names no artists. The songs live in `src/assets/radio/` (about 469 KB each). The API key stays in a Git-ignored `.env.local`; the game never calls ElevenLabs.
+- **Even volume.** FFmpeg measured the songs at −11.3 to −14.7 LUFS with true peaks of up to +0.2 dBFS. `radio.ts` plays each at −24 LUFS, so no song jumps out and the music sits under the tool sounds.
+- **Playback.** The synthesized melody (the `'music'` sound and `App`'s 620 ms timer) is gone. Turning the radio on picks a random song, never the one just played; when it ends the next starts after 0.8 s, and turning the radio off fades it out over 0.3 s. Turning Sound off, leaving the living room, or hiding the page also stops it, and turning Sound back on or returning to the page starts a new song. The dances still run without Sound. A song that cannot load shows "The radio songs could not play in this browser. Everyone can still dance." and leaves Sound on. The build fingerprints the songs and the worker precaches them, so the radio plays offline.
+- Tests: `audio.test.ts` checks that `pickSong` can start on any song and never repeats the last one; that a song plays at its own gain, a different song follows 0.8 s after it ends, and turning the radio off fades and stops it with nothing queued; and that turning it off while a song loads keeps it silent and that a 404 is reported. `npm run typecheck`, `npm test` (26 files, 425 tests) and `npm run build` pass; the build emits the five fingerprinted MP3s, `dist/sw.js` lists all five, and the build prints only the usual chunk-size warning.
+- Final edge-case checks: a cancelled load no longer changes the remembered previous song, and only an expected autoplay `NotAllowedError` waits for a gesture (with a console diagnostic); unexpected audio failures reach the visible error handler. An empty playlist is also reported. After these changes, the focused audio suite passed all 7 tests and the type-checked production build passed.
+- Chromium on the Vite dev server (a fresh game on a separate port, so the player's save was untouched), with the audio graph and output level instrumented: the first tap on the radio fetched, decoded and started a song in about 240 ms at about −24 dBFS RMS, the disco ball lowered and the friend danced. Ending a song early started a different one 0.8 s later. Turning the radio off stopped the song 0.32 s later, the output fell to silence and the ball rose. Ten on-off turns played all five songs, never the same one twice in a row, with every start matched by a stop. Sound off and a hidden page each stopped the song, and Sound on and a visible page each started a new one. A reload with the radio on started exactly one song. With an `AudioContext` that refused to start before a tap, the reloaded radio stayed silent with no error, and the next tap started it. Visiting the kitchen turned the radio off and stopped the song. No alert appeared in any run.
+- Final production-browser check: the radio started a 30.024-second decoded song in a running audio context, lowered the disco ball, advanced to the next song, and stopped with the 0.32-second fade schedule. With the temporary preview server stopped, the installed worker still reloaded the game and played the radio; all five MP3s fetched and decoded offline. Muting stopped the audio without turning the radio off. No error banner appeared. The temporary server and its test-origin worker/cache were cleaned up afterward.
+- Not verified: hearing the songs on a real phone or tablet (iOS Safari in particular), and how the intended player likes them. `pixel-party` ends more abruptly than the others, which the 0.8 s gap softens.
+
 ### Final-build sweep, reload checks, and frame rate
 
 Run against a production build of the final code (`vite preview`) in headless desktop Chromium with a real mouse. The sweep and the two reload runs listened for page errors, console errors and warnings, external requests, and on-page alerts.
@@ -558,6 +571,7 @@ Use a current Chrome/Edge desktop browser, Android Chrome, and iPad/iPhone Safar
 - [ ] Drop the blush brush on a friend: the blush popup should open with that friend's face. Tap each blush and check the cheeks change at once, then try Undo and No blush and close it. The brush on the shelf should take the color of the last blush picked.
 - [ ] Drop the polish bottle on a friend: the nail studio should open. Pick a color, paint a nail, undo, close it, and confirm the polish shows on the paw.
 - [ ] With sound on, try every tool and listen for its own sound; holding a tool should hum, not buzz. Watch the capybara react to each tool.
+- [ ] With sound on, turn the living-room radio on and off several times: a song should start within a moment each time, the songs should differ in style and volume should feel even and comfortable next to the tool sounds. Let one finish and the next should follow. Switch apps or lock the screen and the music should stop; reload with the radio on and tap once to hear it again.
 - [ ] On a friend with short hair, tap each eye, the nose, and the belly, and rub back and forth on each armpit and the belly; each should get its own face, sound, and bubble. Paint a few locks with Glitter and check it sparkles.
 - [ ] In the photo booth (tap the living-room camera), try every tab: change who is in the picture and their faces, pick a backdrop, frame, filter, effect and caption, add stickers, then drag, resize, turn, flip and remove them, and drag one off the picture. Snap! and check the gallery and the downloaded PNG both show everything.
 - [ ] Save a picture, close/reopen the browser, and find it in My gallery.
@@ -571,7 +585,7 @@ Use a current Chrome/Edge desktop browser, Android Chrome, and iPad/iPhone Safar
 
 Hosted publicly on GitHub Pages at https://aaronc1992.github.io/capy-and-co/ (see "GitHub Pages deployment" above). The source now supports PWA installation and offline launch after a complete initial download; there is no native installer or cloud gallery. Browser storage is per origin and can be cleared by the device, so pictures saved on one device or browser do not appear on another. Hair consists of stylized editable locks, not fluid strand simulation; outfits use predefined positions, while hats, glasses, headbands, clips, and stickers can be placed anywhere.
 
-Kitchen feeding uses drag-and-drop or keyboard activation, with no cooking mini-game or ingredient inventory. The radio uses synthesized notes and respects the global Sound setting. Real iPad/Android hardware testing is still needed before calling the new room controls device-certified.
+Kitchen feeding uses drag-and-drop or keyboard activation, with no cooking mini-game or ingredient inventory. The radio plays five bundled 30-second ElevenLabs Music songs and respects the global Sound setting. Real iPad/Android hardware testing is still needed before calling the new room controls device-certified.
 
 Limitations of the newest features:
 
