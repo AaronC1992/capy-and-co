@@ -2,7 +2,7 @@ import type { Tool } from './model'
 
 // Every tool has its own little sound; the rest are for dressing up, taking pictures, the capybara being poked
 // or tickled, and everything else.
-export type Sound = Tool | 'pop' | 'shutter' | 'chime' | 'poke' | 'sneeze' | 'boing' | 'giggle'
+export type Sound = Tool | 'pop' | 'shutter' | 'chime' | 'music' | 'poke' | 'sneeze' | 'boing' | 'giggle' | 'munch' | 'sip'
 
 // The shortest gap between two of the same sound, in seconds, so a held or dragged tool hums along instead of buzzing.
 export const SOUND_GAPS: Record<Sound, number> = {
@@ -18,10 +18,13 @@ export const SOUND_GAPS: Record<Sound, number> = {
   pop: 0.06,
   shutter: 0.3,
   chime: 0.09,
+  music: 0.5,
   poke: 0.12,
   sneeze: 0.9,
   boing: 0.15,
   giggle: 0.3,
+  munch: 0.18,
+  sip: 0.18,
 }
 
 // Growing hair climbs up a happy little scale.
@@ -129,6 +132,13 @@ export class SalonAudio {
       case 'chime':
         note({ pitch: [520, 780], length: 0.16, volume: 0.055 })
         break
+      case 'music': {
+        const melody = [523, 659, 784, 698, 587, 440, 523, 392]
+        const pitch = melody[this.step % melody.length]
+        note({ type: 'triangle', pitch: [pitch], length: 0.38, volume: 0.026 })
+        note({ at: 0.06, pitch: [pitch * 1.5], length: 0.29, volume: 0.013 })
+        break
+      }
       case 'poke':
         note({ type: 'triangle', pitch: [880, 440], length: 0.12, volume: 0.07 })
         note({ at: 0.1, pitch: [660, 990], length: 0.1, volume: 0.04 })
@@ -145,6 +155,14 @@ export class SalonAudio {
         break
       case 'giggle':
         [0, 0.11, 0.22].forEach((at, hee) => note({ at, type: 'triangle', pitch: [1050 - hee * 60, 1350 - hee * 60, 1000 - hee * 60], length: 0.09, volume: 0.045 }))
+        break
+      case 'munch':
+        note({ at: 0.025, type: 'triangle', pitch: [330, 250], length: 0.1, volume: 0.035 })
+        rush({ filter: 'lowpass', pitch: [900, 520], q: 0.6, length: 0.1, volume: 0.035 })
+        break
+      case 'sip':
+        rush({ filter: 'bandpass', pitch: [880, 1500, 980], q: 1.4, length: 0.23, volume: 0.026 })
+        note({ at: 0.2, pitch: [480, 290], length: 0.09, volume: 0.03 })
         break
     }
   }

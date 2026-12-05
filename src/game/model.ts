@@ -7,13 +7,21 @@ import type { Nails } from './nails'
 export { HAIR_GROUP_COUNT, STRAND_COUNT, STRANDS_PER_GROUP }
 
 export const CHARACTERS = [
-  { id: 'mochi', name: 'Mochi', personality: 'Sweet & a little shy', fur: '#bd8d67', light: '#dfb38b', hair: '#eb9c95', backdrop: '#f6e6e2' },
-  { id: 'biscuit', name: 'Biscuit', personality: 'A pocketful of sunshine', fur: '#cb9b58', light: '#edc789', hair: '#e5b75c', backdrop: '#f7edce' },
-  { id: 'cocoa', name: 'Cocoa', personality: 'Small paws, big ideas', fur: '#92705f', light: '#c3a08a', hair: '#ad9cc9', backdrop: '#ece7f2' },
+  { id: 'mochi', name: 'Mochi', personality: 'Sweet & a little shy', fur: '#bd8d67', light: '#dfb38b', hair: '#eb9c95', curl: 0, flow: 0.3, backdrop: '#f6e6e2' },
+  { id: 'biscuit', name: 'Biscuit', personality: 'A pocketful of sunshine', fur: '#cb9b58', light: '#edc789', hair: '#e5b75c', curl: 0, flow: 0.3, backdrop: '#f7edce' },
+  { id: 'cocoa', name: 'Cocoa', personality: 'Small paws, big ideas', fur: '#92705f', light: '#c3a08a', hair: '#ad9cc9', curl: 0, flow: 0.3, backdrop: '#ece7f2' },
+  { id: 'matcha', name: 'Matcha', personality: 'Always brings a leaf for a friend', fur: '#c9a982', light: '#efdbb8', hair: '#8cba98', curl: 0.55, flow: -0.45, backdrop: '#e3f0df' },
+  { id: 'truffle', name: 'Truffle', personality: 'First on the dance floor', fur: '#805748', light: '#ba8973', hair: '#84b7c8', curl: 0, flow: 0.85, backdrop: '#dceef3' },
 ] as const
 
 export type CharacterId = typeof CHARACTERS[number]['id']
+
+export function mapCharacters<T>(value: (id: CharacterId, index: number) => T): Record<CharacterId, T> {
+  return Object.fromEntries(CHARACTERS.map(({ id }, index) => [id, value(id, index)])) as Record<CharacterId, T>
+}
+
 export type Tool = 'brush' | 'comb' | 'snip' | 'grow' | 'curl' | 'soap' | 'wash' | 'blower' | 'color'
+export type HandTool = Tool
 // Things to wear on top: one hat, one pair of glasses and one headband at a time, plus clips put anywhere.
 export const HATS = ['none', 'crown', 'party', 'beanie', 'sunhat', 'tophat', 'cowboy', 'chef', 'witch', 'pirate', 'cap', 'tiara', 'strawberry'] as const
 export const GLASSES = ['none', 'round', 'hearts', 'stars', 'shades', 'cateye', 'goggles', 'monocle', 'disguise', 'rainbow'] as const
@@ -30,6 +38,8 @@ export type Necklace = typeof NECKLACES[number]
 export type ClipKind = typeof CLIP_KINDS[number]
 export const WEARABLES = { hat: HATS, glasses: GLASSES, headband: HEADBANDS, bracelet: BRACELETS, necklace: NECKLACES } as const
 export type WearSlot = keyof typeof WEARABLES
+export const SHOES = ['none', 'runners', 'high-tops', 'rain-boots', 'trail-boots', 'flats', 'slippers', 'clogs', 'daisy-sandals', 'sea-sandals', 'flip-flops'] as const
+export type Shoes = typeof SHOES[number]
 export const LASHES = ['none', 'natural', 'long', 'curly', 'doll', 'sparkle', 'rainbow'] as const
 export const EYESHADOWS = ['none', 'pink', 'lilac', 'sky', 'peach', 'gold', 'rainbow'] as const
 export const BLUSHES = ['none', 'rosy', 'peach', 'berry', 'hearts', 'stars', 'freckles'] as const
@@ -41,7 +51,7 @@ export type Lipstick = typeof LIPSTICKS[number]
 // Makeup is painted on the face rather than worn on it, so it can't be moved around or dropped off.
 export const MAKEUP = { lashes: LASHES, eyeshadow: EYESHADOWS, blush: BLUSHES, lipstick: LIPSTICKS } as const
 export type MakeupSlot = keyof typeof MAKEUP
-const DRESS_UP: Record<WearSlot | MakeupSlot, readonly string[]> = { ...WEARABLES, ...MAKEUP }
+const DRESS_UP: Record<WearSlot | MakeupSlot | 'shoes', readonly string[]> = { ...WEARABLES, ...MAKEUP, shoes: SHOES }
 // The studio picture the capybara is drawn in; clips can go anywhere inside it.
 export const STAGE = { width: 500, height: 520 } as const
 // Clothes to dress up in, in the order they are offered. The first is what every capybara starts out wearing.
@@ -112,6 +122,7 @@ export interface Look {
   character: CharacterId
   hair: Strand[]
   outfit: Outfit
+  shoes: Shoes
   hat: Hat
   glasses: Glasses
   headband: Headband
@@ -173,13 +184,13 @@ export interface HairAirEdit {
 export type Looks = Record<CharacterId, Look>
 
 export interface SalonState {
-  active: CharacterId
+  active: CharacterId | null
   looks: Looks
   history: Look[]
 }
 
 export type SalonAction =
-  | { type: 'select'; character: CharacterId }
+  | { type: 'select'; character: CharacterId | null }
   // `color` is a #rrggbb color, RAINBOW or GLITTER; `dye` says where a plain color goes (the whole lock if omitted).
   | { type: 'style'; tool: Tool; strands: number[]; color: string; direction: number; checkpoint: boolean; dye?: DyeMode }
   | { type: 'pose'; locks: HairPoseEdit[]; checkpoint: boolean }
@@ -187,7 +198,7 @@ export type SalonAction =
   | { type: 'curl'; edits: HairCurlEdit[]; checkpoint: boolean }
   | { type: 'air'; edits: HairAirEdit[]; checkpoint: boolean }
   | { type: 'spray'; edits: HairSprayEdit[]; checkpoint: boolean }
-  | { type: 'wear'; slot: WearSlot | MakeupSlot; item: string }
+  | { type: 'wear'; slot: WearSlot | MakeupSlot | 'shoes'; item: string }
   | { type: 'polish'; nails: Nails; checkpoint: boolean }
   // Moves the hat, glasses or headband being worn so it sits at `x`, `y` (see `wornSpot`).
   | { type: 'place'; slot: WearSlot; x: number; y: number }
@@ -197,13 +208,15 @@ export type SalonAction =
   | { type: 'undress' }
   | { type: 'outfit'; outfit: Outfit }
   | { type: 'undo' }
-  | { type: 'reset' }
+  | { type: 'leaveRoom' }
+  | { type: 'reset'; room: 'bathroom' | 'bedroom' }
 
 export function createLook(character: CharacterId): Look {
   const friend = CHARACTERS.find((item) => item.id === character)!
   return {
     character,
     outfit: DEFAULT_OUTFIT,
+    shoes: 'none',
     hat: 'none',
     glasses: 'none',
     headband: 'none',
@@ -218,14 +231,14 @@ export function createLook(character: CharacterId): Look {
     hair: Array.from({ length: STRAND_COUNT }, (_, i) => ({
       length: i % HAIR_GROUP_COUNT > 10 ? 0.45 : 0.52 + Math.sin(i % HAIR_GROUP_COUNT * 0.75) * 0.13,
       color: friend.hair,
-      curl: 0,
-      flow: 0.3,
+      curl: friend.curl,
+      flow: friend.flow,
     })),
   }
 }
 
 export function createLooks(): Looks {
-  return { mochi: createLook('mochi'), biscuit: createLook('biscuit'), cocoa: createLook('cocoa') }
+  return mapCharacters(createLook)
 }
 
 const round1 = (value: number) => Math.round(value * 10) / 10
@@ -245,7 +258,7 @@ export function isDressed(look: Look): boolean {
 }
 
 function remember(state: SalonState): Look[] {
-  return [...state.history.slice(-39), state.looks[state.active]]
+  return state.active === null ? state.history : [...state.history.slice(-39), state.looks[state.active]]
 }
 
 function withShape(strand: Strand, shape: HairShape | undefined): Strand {
@@ -410,15 +423,26 @@ export function applyHairSpray(look: Look, edits: HairSprayEdit[]): Look {
   return hair ? { ...look, hair } : look
 }
 
+export function wholeHeadStyle(tool: Exclude<HandTool, 'wash'>, color: string): SalonAction {
+  return { type: 'style', tool, strands: Array.from({ length: STRAND_COUNT }, (_, i) => i), color, direction: 0.6, checkpoint: true }
+}
+
 export function salonReducer(state: SalonState, action: SalonAction): SalonState {
-  const current = state.looks[state.active]
   if (action.type === 'select') return action.character === state.active ? state : { ...state, active: action.character, history: [] }
+  if (action.type === 'leaveRoom') return state.history.length ? { ...state, history: [] } : state
+  if (state.active === null) return state
+  const current = state.looks[state.active]
   if (action.type === 'undo') {
     const previous = state.history.at(-1)
     return previous ? { ...state, looks: { ...state.looks, [state.active]: previous }, history: state.history.slice(0, -1) } : state
   }
   if (action.type === 'reset') {
-    return { ...state, looks: { ...state.looks, [state.active]: createLook(state.active) }, history: remember(state) }
+    const fresh = createLook(state.active)
+    const grooming = action.room === 'bathroom' ? fresh : current
+    const wardrobe = action.room === 'bedroom' ? fresh : current
+    const { hair, nails, lashes, eyeshadow, blush, lipstick } = grooming
+    const next = { ...wardrobe, hair, nails, lashes, eyeshadow, blush, lipstick }
+    return { ...state, looks: { ...state.looks, [state.active]: next }, history: remember(state) }
   }
   if (action.type === 'wear') {
     const items = Object.hasOwn(DRESS_UP, action.slot) ? DRESS_UP[action.slot] : []
@@ -507,7 +531,7 @@ export function salonReducer(state: SalonState, action: SalonAction): SalonState
       case 'brush':
       case 'comb': return { ...strand, curl: 0, flow: Math.max(-1, Math.min(1, action.direction)) }
       case 'color': return dyeStrand(strand, action.color, action.dye)
-      case 'soap': return { ...strand, soapy: true, wetness: 1 }
+      case 'soap': return strand.soapy && strand.wetness === 1 ? strand : { ...strand, soapy: true, wetness: 1 }
       case 'wash': return { ...rinse(strand, CHARACTERS.find((friend) => friend.id === state.active)!.hair), wetness: 1 }
       case 'blower': return { ...strand, wetness: 0, bendY: Math.max(HAIR_BEND_LIMITS.minY, (strand.bendY ?? 0) - 18) }
     }

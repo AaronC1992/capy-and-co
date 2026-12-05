@@ -1,0 +1,6 @@
+## [rooms-household] Four-room household loop
+- Codebase/domain discoveries: saved looks are already keyed by `CharacterId`, so household membership should filter presentation rather than duplicate or delete character data. The version-4 household migration was already in progress; version 5 adds home state without changing the existing IDs or look model.
+- Code-style/architecture decision: kept room-scoped activities in a pure `game/home.ts` reducer separate from the salon look reducer; persisted activities in the existing save envelope and kept room artwork inside the shared styling stage.
+- Debugging dead-ends and what worked: the `npm run dev -- --host ...` invocation passed positional args to Vite in this PowerShell environment; `npx vite --host 127.0.0.1 --port 4173` worked. A 320px browser screenshot exposed horizontal overflow caused by `body { min-width: 320px }`; removing that minimum resolved it (`scrollWidth === clientWidth`).
+- Techniques/patterns worth reusing: gate household-only presentation by the stable household IDs, repair active selection immediately when the current resident leaves, and test room actions as immutable bounded state transitions plus storage round-trips.
+- Learnings consumed: [(none)]

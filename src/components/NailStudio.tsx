@@ -11,7 +11,6 @@ import { Icon } from './Icon'
 export function PolishPalette({ color, onColor }: { color: Polish | null; onColor: (color: Polish | null) => void }) {
   return <div className="color-panel">
     <h3>Nail polish</h3>
-    <p>Pick a bottle to draw dots, stripes, or a design of your own.</p>
     <div className="polish-grid" role="group" aria-label="Polish colors">
       {(Object.keys(POLISHES) as Polish[]).map(name => <button key={name} className={`tool-button polish-color ${color === name ? 'selected' : ''}`} aria-pressed={color === name} onClick={() => onColor(name)}>
         <svg width="26" height="31" viewBox="0 0 26 34" aria-hidden="true"><rect x="9" y="1" width="8" height="12" rx="2" fill="#6d615e" /><rect x="3" y="12" width="20" height="20" rx="6" fill={POLISHES[name]} stroke="#897970" strokeWidth="1.3" /><path d="M7 23v-5l2-2" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" /></svg>
@@ -142,6 +141,5 @@ export function NailStudio({ look, color, canUndo, dispatch, onPaint }: Props) {
       </g>}
     </svg>
     <p className="brush-label"><span style={{ background: color ? POLISHES[color] : '#fff3dd' }} />{color ? `${color} polish brush` : 'Polish remover'}</p>
-    <p className="nail-hint">Tap for a dot. Drag for a line. Switch colors to layer your design.</p>
   </section>
 }
