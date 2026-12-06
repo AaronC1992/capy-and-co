@@ -5,156 +5,16 @@ import { createLook, HAIR_GROUP_COUNT, MAX_CLIPS, STRAND_COUNT } from './model'
 import { HAIR_SHAPE_LIMIT, MAX_LENGTH, MIN_LENGTH } from './hairLayout'
 import { brushNail } from './nails'
 import type { Scene } from './photoBooth'
-import { freshHome, homeReducer } from './home'
 
 function memoryStorage(): StoragePort {
   const entries = new Map<string, string>()
   return { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => { entries.set(key, value) } }
 }
-function threeFriendSave() {
-  const save = freshSave()
-  const { mochi, biscuit, cocoa } = save.looks
-  return { ...save, version: 8, looks: { mochi, biscuit, cocoa },
-    locations: { mochi: save.locations.mochi, biscuit: save.locations.biscuit, cocoa: save.locations.cocoa } }
-}
 afterEach(() => vi.restoreAllMocks())
 
 describe('local persistence', () => {
-  it('starts a fresh salon with sound on when storage is empty', () => {
+  it('starts a fresh, silent salon when storage is empty', () => {
     expect(loadGame(memoryStorage())).toEqual({ data: freshSave(), error: null })
-    expect(freshSave().sound).toBe(true)
-    expect(freshSave().locations).toEqual({ mochi: 'living-room', biscuit: null, cocoa: null, matcha: null, truffle: null })
-    expect(freshSave().home).toEqual(freshHome())
-  })
-  it('migrates existing saves to the active friend and safely repairs invalid household IDs', () => {
-    const storage = memoryStorage()
-    storage.setItem(STORAGE_KEY, JSON.stringify({ ...threeFriendSave(), version: 3, active: 'cocoa', household: undefined, home: undefined }))
-    const migrated = loadGame(storage)
-    expect(migrated.error).toBeNull()
-    expect(migrated.data).toMatchObject({ version: 9, active: 'cocoa', locations: { cocoa: 'living-room', biscuit: null, mochi: null }, home: { room: 'living-room' } })
-
-    storage.setItem(STORAGE_KEY, JSON.stringify({ ...threeFriendSave(), version: 4, active: 'missing', household: ['missing', 'biscuit', 'biscuit'] }))
-    const repaired = loadGame(storage)
-    expect(repaired.error).toBeNull()
-    expect(repaired.data).toMatchObject({ active: 'biscuit', locations: { biscuit: 'living-room', mochi: null, cocoa: null } })
-
-    storage.setItem(STORAGE_KEY, JSON.stringify({ ...threeFriendSave(), version: 4, active: 'cocoa', household: [] }))
-    expect(loadGame(storage).data.locations).toEqual({ mochi: null, biscuit: null, cocoa: 'living-room', matcha: null, truffle: null })
-  })
-  it('places a version 6 household in its last room without moving away friends or resetting looks, and keeps positions beside the same furniture in the wider room', () => {
-    const storage = memoryStorage()
-    const previous = threeFriendSave()
-    previous.active = 'cocoa'
-    previous.home.room = 'bedroom'
-    previous.home.positions = { cocoa: { x: 0.25, y: 1 } }
-    previous.looks.cocoa.outfit = 'wizard'
-    storage.setItem(STORAGE_KEY, JSON.stringify({ ...previous, version: 6, household: ['mochi', 'cocoa'], locations: undefined }))
-    expect(loadGame(storage)).toMatchObject({
-      error: null,
-      data: { version: 9, active: 'cocoa', locations: { mochi: 'bedroom', cocoa: 'bedroom', biscuit: null }, home: { ...previous.home, positions: { cocoa: { x: 0.375, y: 1 } } }, looks: previous.looks },
-    })
-  })
-  it('moves version 7 room positions into the middle half of the wider rooms', () => {
-    const storage = memoryStorage()
-    const previous = threeFriendSave()
-    previous.home.positions = { mochi: { x: 0, y: 0.4 }, cocoa: { x: 1, y: 0 } }
-    storage.setItem(STORAGE_KEY, JSON.stringify({ ...previous, version: 7 }))
-    expect(loadGame(storage)).toMatchObject({ error: null, data: { version: 9, home: { positions: { mochi: { x: 0.25, y: 0.4 }, cocoa: { x: 0.75, y: 0 } } } } })
-  })
-  it('adds two unplaced friends to a three-friend save without changing its looks, photos, rooms or positions', () => {
-    const storage = memoryStorage(), old = threeFriendSave()
-    old.home.room = 'bedroom'
-    old.home.positions = { biscuit: { x: 0.12, y: 0.81 } }
-    old.active = 'biscuit'
-    old.locations.biscuit = 'bedroom'
-    old.looks.biscuit.hat = 'crown'
-    old.photos = addPhoto([], old.looks.biscuit, 'keepsake', '2026-01-01T12:00:00Z')
-    old.sound = false
-    storage.setItem(STORAGE_KEY, JSON.stringify(old))
-    const { data, error } = loadGame(storage)
-    expect(error).toBeNull()
-    expect(data).toEqual({ ...old, version: 9, locations: { ...old.locations, matcha: null, truffle: null },
-      looks: { ...old.looks, matcha: createLook('matcha'), truffle: createLook('truffle') } })
-    data.locations.matcha = data.locations.truffle = 'bedroom'
-    data.active = 'matcha'
-    data.looks.matcha.hair[0].color = '#ab1234'
-    data.looks.truffle.hat = 'party'
-    expect(saveGame(storage, data)).toBeNull()
-    const next = loadGame(storage)
-    expect(next).toEqual({ data, error: null })
-    expect(next.data.looks.truffle.hair[0].color).toBe(createLook('truffle').hair[0].color)
-    expect(next.data.looks.matcha.hat).toBe('none')
-  })
-  it('rejects missing original records in old saves and incomplete five-friend saves', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const storage = memoryStorage(), old = threeFriendSave(), current = freshSave()
-    for (const bad of [
-      { ...old, looks: { ...old.looks, cocoa: undefined } }, { ...old, locations: { ...old.locations, biscuit: undefined } },
-      { ...current, looks: old.looks }, { ...current, locations: old.locations },
-      { ...current, looks: { ...current.looks, matcha: current.looks.truffle } },
-    ]) {
-      storage.setItem(STORAGE_KEY, JSON.stringify(bad))
-      expect(loadGame(storage).error).not.toBeNull()
-    }
-  })
-  it('migrates version 5 activity meters away while retaining room and snack state', () => {
-    const storage = memoryStorage()
-    const previous = threeFriendSave()
-    const home = {
-      room: 'kitchen',
-      musicPlaying: false,
-      snack: 'berry-bowl',
-      needs: {
-        mochi: { tummy: 1, clean: 2, rested: 3, joy: 4 },
-        biscuit: { tummy: 1, clean: 2, rested: 3, joy: 4 },
-        cocoa: { tummy: 1, clean: 2, rested: 3, joy: 4 },
-      },
-    }
-    storage.setItem(STORAGE_KEY, JSON.stringify({ ...previous, version: 5, home }))
-    expect(loadGame(storage)).toMatchObject({
-      error: null,
-      data: { version: 9, locations: { mochi: 'kitchen' }, home: { room: 'kitchen', snack: 'berry-bowl', activity: null } },
-    })
-    expect(loadGame(storage).data.home).not.toHaveProperty('needs')
-  })
-  it('preserves looks when removing the last friend and placing them in another room after reload', () => {
-    const storage = memoryStorage()
-    const data = freshSave()
-    const look = data.looks.mochi
-    look.outfit = 'wizard'
-    look.nails = look.nails.map((finish, i) => i === 0 ? 'Sky' : finish)
-    look.hair[3].curl = 0.65
-    data.locations.mochi = null
-    data.active = null
-    expect(saveGame(storage, data)).toBeNull()
-    expect(loadGame(storage)).toEqual({ data, error: null })
-    const next = loadGame(storage).data
-    next.home.room = 'bathroom'
-    next.locations.mochi = 'bathroom'
-    next.active = 'mochi'
-    expect(saveGame(storage, next)).toBeNull()
-    expect(loadGame(storage).data.looks).toEqual(data.looks)
-    expect(loadGame(storage).data.locations).toEqual({ mochi: 'bathroom', biscuit: null, cocoa: null, matcha: null, truffle: null })
-  })
-  it('rejects broken room assignments instead of treating a missing map as an empty house', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const storage = memoryStorage()
-    for (const locations of [undefined, [], { mochi: 'kitchen' }, { ...freshSave().locations, biscuit: 'attic' }, { ...freshSave().locations, other: null }]) {
-      storage.setItem(STORAGE_KEY, JSON.stringify({ ...freshSave(), locations }))
-      expect(loadGame(storage).error).not.toBeNull()
-    }
-  })
-  it('restores independent room positions by resident ID and rejects invalid positions', () => {
-    const storage = memoryStorage()
-    const data = freshSave()
-    data.locations.cocoa = 'bedroom'
-    data.home.positions = { mochi: { x: 1, y: 0 }, cocoa: { x: 0.2, y: 0.8 } }
-    expect(saveGame(storage, data)).toBeNull()
-    expect(loadGame(storage)).toEqual({ data, error: null })
-    for (const positions of [{ cocoa: { x: -0.5, y: 1 } }, { cocoa: { x: 0.5 } }, { unknown: { x: 0.1, y: 0 } }]) {
-      storage.setItem(STORAGE_KEY, JSON.stringify({ ...data, home: { ...data.home, positions } }))
-      expect(loadGame(storage).error).not.toBeNull()
-    }
   })
   it('preserves polished nails and jewelry in pictures, and opens older looks with bare nails', () => {
     const data = freshSave()
@@ -180,9 +40,7 @@ describe('local persistence', () => {
     const storage = memoryStorage()
     const data = freshSave()
     data.active = 'cocoa'
-    data.locations.cocoa = 'kitchen'
-    data.sound = false
-    data.home = homeReducer(homeReducer(freshHome(), { type: 'room', room: 'kitchen' }, 'cocoa'), { type: 'feed', snack: 'oat-bites' }, 'cocoa')
+    data.sound = true
     Object.assign(data.looks.cocoa, { hat: 'crown', glasses: 'stars', headband: 'kitty', clips: [{ kind: 'heart', x: 290, y: 150, strand: 4, step: 10 }, { kind: 'butterfly', x: 250, y: 400 }] })
     data.looks.cocoa.hair[5] = { ...data.looks.cocoa.hair[5], bendX: 70, bendY: -45, soapy: true, wetness: 0.4, curl: 0.65, shape: Array.from({ length: 48 }, (_, slot) => slot / 3 - 5) }
     data.photos = addPhoto([], data.looks.cocoa, 'photo-1', '2026-01-01T12:00:00Z')
@@ -191,7 +49,7 @@ describe('local persistence', () => {
   })
   it.each([{ version: 1, soap: false }, { version: 1, soap: true }, { version: 2, soap: true }])('expands old hair and photos without losing styles, including saves made during hot reload: %o', ({ version, soap }) => {
     const storage = memoryStorage()
-    const legacy = { ...threeFriendSave(), version }
+    const legacy = { ...freshSave(), version }
     for (const look of Object.values(legacy.looks)) look.hair = look.hair.slice(0, HAIR_GROUP_COUNT)
     legacy.looks.mochi.hair[3].flow = -0.75
     if (soap) legacy.looks.mochi.hair[3] = { ...legacy.looks.mochi.hair[3], soapy: true, bendX: 50, bendY: -30 }
@@ -206,7 +64,7 @@ describe('local persistence', () => {
     storage.setItem(STORAGE_KEY, JSON.stringify(stored))
     const { data, error } = loadGame(storage)
     expect(error).toBeNull()
-    expect(data.version).toBe(9)
+    expect(data.version).toBe(3)
     expect(data.looks.mochi.hair).toHaveLength(65)
     expect(data.looks.mochi).toMatchObject({ hat: 'none', glasses: 'none', headband: 'none', clips: [{ kind: 'daisy', x: 312, y: 186 }] })
     expect(data.photos[0].look.clips).toEqual(data.looks.mochi.clips)
@@ -226,7 +84,7 @@ describe('local persistence', () => {
     { strands: 65, curl: true, expected: 0.4 }, { strands: 65, curl: false, expected: 0 },
   ])('opens saves from when curls were only on or off, as $strands strands with curl $curl', ({ strands, curl, expected }) => {
     const storage = memoryStorage()
-    const legacy = JSON.parse(JSON.stringify({ ...threeFriendSave(), version: strands === 13 ? 1 : 2 }))
+    const legacy = JSON.parse(JSON.stringify({ ...freshSave(), version: strands === 13 ? 1 : 2 }))
     for (const look of Object.values<{ hair: { curl: unknown }[] }>(legacy.looks)) {
       look.hair = look.hair.slice(0, strands)
       for (const strand of look.hair) strand.curl = curl
@@ -253,40 +111,32 @@ describe('local persistence', () => {
     expect(saveGame(storage, data)).toBeNull()
     expect(loadGame(storage)).toEqual({ data, error: null })
   })
-  it('keeps the outfit and shoes each friend and each saved picture is wearing through a reload', () => {
+  it('keeps the outfit each friend and each saved picture is wearing through a reload', () => {
     const storage = memoryStorage()
     const data = freshSave()
     data.looks.cocoa.outfit = 'wizard'
-    data.looks.cocoa.shoes = 'high-tops'
     data.looks.mochi.outfit = 'fairy'
     data.photos = addPhoto([], data.looks.cocoa, 'photo-1', '2026-01-01T12:00:00Z')
     data.looks.cocoa.outfit = 'tutu'
-    data.looks.cocoa.shoes = 'flats'
     expect(saveGame(storage, data)).toBeNull()
     const loaded = loadGame(storage)
     expect(loaded).toEqual({ data, error: null })
     expect(loaded.data.looks.mochi.outfit).toBe('fairy')
     expect(loaded.data.looks.cocoa.outfit).toBe('tutu')
     expect(loaded.data.photos[0].look.outfit).toBe('wizard')
-    expect(loaded.data.photos[0].look.shoes).toBe('high-tops')
   })
   it('opens saves from before dress-up in the original cozy cape, in looks and saved pictures', () => {
     const storage = memoryStorage()
     const data = freshSave()
     data.photos = addPhoto([], data.looks.mochi, 'old', '2026-01-01T12:00:00Z')
     const legacy = JSON.parse(JSON.stringify(data))
-    for (const look of [...Object.values<{ outfit?: string; shoes?: string }>(legacy.looks), legacy.photos[0].look]) {
-      delete look.outfit
-      delete look.shoes
-    }
+    for (const look of [...Object.values<{ outfit?: string }>(legacy.looks), legacy.photos[0].look]) delete look.outfit
     expect(JSON.stringify(legacy)).not.toContain('outfit')
     storage.setItem(STORAGE_KEY, JSON.stringify(legacy))
     const loaded = loadGame(storage)
     expect(loaded).toEqual({ data, error: null })
     expect(Object.values(loaded.data.looks).every((look) => look.outfit === 'cozy')).toBe(true)
     expect(loaded.data.photos[0].look.outfit).toBe('cozy')
-    expect(loaded.data.photos[0].look.shoes).toBe('none')
-    expect(isLook({ ...loaded.data.photos[0].look, shoes: 'unknown-pair' })).toBe(false)
   })
   it('rejects an outfit that does not exist, in both looks and saved pictures', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -408,21 +258,6 @@ describe('local persistence', () => {
     expect(loadGame(blocked).error).not.toBeNull()
     expect(saveGame(blocked, freshSave())).toMatch(/storage is full or unavailable/)
   })
-  it('rejects invalid saved room activities instead of restoring unsafe counters or unknown rooms', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const storage = memoryStorage()
-    const game = freshSave()
-    for (const home of [
-      { ...game.home, room: 'attic' },
-      { ...game.home, musicPlaying: 'yes' },
-      { ...game.home, activity: { kind: 'eat', resident: 'mochi' } },
-      { ...game.home, needs: { mochi: { tummy: 99 } } },
-      { ...game.home, snack: 'candy-bar' },
-    ]) {
-      storage.setItem(STORAGE_KEY, JSON.stringify({ ...game, home }))
-      expect(loadGame(storage).error).toMatch(/could not be opened/)
-    }
-  })
   it('snapshots a look so later styling cannot change a saved picture', () => {
     const look = createLook('mochi')
     look.hair[0] = { ...look.hair[0], bendX: 45, bendY: 30, soapy: true }
@@ -460,32 +295,6 @@ describe('local persistence', () => {
     for (const invalid of [{ background: 'moon' }, { stickers: [{ kind: 'star', x: 9999, y: 0 }] }, { stickers: null }]) {
       storage.setItem(STORAGE_KEY, JSON.stringify({ ...data, photos: [{ ...data.photos[0], scene: { ...scene, ...invalid } }] }))
       expect(loadGame(storage).error).not.toBeNull()
-    }
-  })
-  it('keeps the rest of a group with its picture, unchanged by later styling, and rejects a broken group', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const storage = memoryStorage()
-    const data = freshSave()
-    const friend = createLook('cocoa')
-    const group: Scene = { background: 'stars', frame: 'film', face: 'happy', stickers: [{ kind: 'crown', x: 90, y: 50, size: 1.5, turn: 30, flip: true }], filter: 'cool', effect: 'bokeh', caption: 'Us', captionStyle: 'pill', cast: [{ id: 'mochi' }, { id: 'cocoa', face: 'giggle' }] }
-    data.photos = addPhoto(addPhoto([], data.looks.mochi, 'solo', '2026-01-01T12:00:00Z', { ...group, cast: [{ id: 'mochi' }] }), data.looks.mochi, 'group', '2026-01-02T12:00:00Z', group, [friend])
-    group.cast?.push({ id: 'biscuit' })
-    group.stickers[0].size = 2
-    friend.hat = 'tophat'
-    friend.hair[0].color = '#000000'
-    expect(data.photos[0].scene?.cast).toEqual([{ id: 'mochi' }, { id: 'cocoa', face: 'giggle' }])
-    expect(data.photos[0].scene?.stickers[0]).toEqual({ kind: 'crown', x: 90, y: 50, size: 1.5, turn: 30, flip: true })
-    expect(data.photos[0].others).toHaveLength(1)
-    expect(data.photos[0].others?.[0]).not.toBe(friend)
-    expect(data.photos[0].others?.[0].hat).toBe('none')
-    expect(data.photos[0].others?.[0].hair[0].color).not.toBe('#000000')
-    expect('others' in data.photos[1]).toBe(false)
-    expect(saveGame(storage, data)).toBeNull()
-    expect(loadGame(storage)).toEqual({ data, error: null })
-    const other = data.photos[0].others![0]
-    for (const others of [[{ ...other, hat: 'nonsense' }], [{}], 'cocoa', [other, other, other]]) {
-      storage.setItem(STORAGE_KEY, JSON.stringify({ ...data, photos: [{ ...data.photos[0], others }] }))
-      expect(loadGame(storage).error, JSON.stringify(others).slice(0, 40)).not.toBeNull()
     }
   })
 })

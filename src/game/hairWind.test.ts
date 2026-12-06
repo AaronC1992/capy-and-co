@@ -47,7 +47,6 @@ describe('the stream of air', () => {
     expect(windStrength(RIGHT, { x: 60, y: 200 })).toBe(0)
     expect(windStrength(RIGHT, { x: 200, y: 200 + coneHalfWidth(100) })).toBe(0)
     expect(windStrength(RIGHT, { x: 200, y: 200 - coneHalfWidth(100) - 5 })).toBe(0)
-    expect(windStrength(RIGHT, { x: 100 + 284, y: 200 })).toBeGreaterThan(.02)
     expect(windStrength(RIGHT, { x: 100 + WIND_RANGE + 1, y: 200 })).toBe(0)
   })
   it('fades smoothly toward the edges of the cone and the far end of its reach', () => {

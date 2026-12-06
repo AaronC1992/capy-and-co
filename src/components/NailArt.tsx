@@ -27,17 +27,13 @@ export function PawPad({ paw, fur, light }: { paw: Paw; fur: string; light: stri
   </g>
 }
 
-// `only` and `skip` pick one paw out of the set: a friend's hand that carries a plush is drawn with the plush instead of here.
-export const StyledPaws = memo(function StyledPaws({ nails, fur, light, feet, only, skip }: { nails: Nails; fur: string; light: string; feet?: boolean; only?: Paw; skip?: Paw }) {
-  return <g pointerEvents="none">{PAWS.filter(paw => paw.endsWith(feet ? 'toes' : 'fingers') && (!only || paw === only) && paw !== skip).map(paw => {
+export const StyledPaws = memo(function StyledPaws({ nails, fur, light, feet }: { nails: Nails; fur: string; light: string; feet?: boolean }) {
+  return <g pointerEvents="none">{PAWS.filter(paw => paw.endsWith(feet ? 'toes' : 'fingers')).map(paw => {
     const left = paw.startsWith('Left')
-    const painted = <>
+    return <g key={paw} transform={feet ? `translate(${left ? 182 : 318} 463) scale(.22 -.17)` : `translate(${left ? 156 : 344} 432) scale(.185 -.19)`}>
       {!feet && <PawPad paw={paw} fur={fur} light={light} />}
       {pawNails(paw).map(({ index, x, y }) => <g key={index} data-nail={index} transform={`translate(${x} ${y})`}><NailPlate color={nails[index]} /></g>)}
-    </>
-    if (!feet) return <g key={paw} transform={`translate(${left ? 156 : 344} 432) scale(.185 -.19)`}>{painted}</g>
-    // Toenails move with the foot they're painted on (see `Paws`); the wrapper keeps the art's own transform intact.
-    return <g key={paw} className={`foot foot-${left ? 'left' : 'right'}`}><g transform={`translate(${left ? 182 : 318} 463) scale(.22 -.17)`}>{painted}</g></g>
+    </g>
   })}</g>
 })
 

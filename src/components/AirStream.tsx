@@ -10,6 +10,7 @@ const LANES = [-0.8, -0.4, 0, 0.4, 0.8]
 const LANE_START = 46
 const LANE_STEP = 14
 const ICON_SIZE = 46
+const ICON_SCALE = ICON_SIZE / 24
 // The blower icon's nozzle mouth is at (21, 8.5) in its 24-unit art; it sits just behind the fingertip.
 const MOUTH_X = 40
 
@@ -25,7 +26,7 @@ const LANE_PATHS = LANES.map((lane) => {
 })
 
 // The air from the dryer, drawn along the direction it blows. Local +x is the wind direction.
-export function AirStream({ jet, id, graphics = 'high', size = ICON_SIZE }: { jet: AirJet; id: string; graphics?: GraphicsQuality; size?: number }) {
+export function AirStream({ jet, id, graphics = 'high' }: { jet: AirJet; id: string; graphics?: GraphicsQuality }) {
   const angle = Math.atan2(jet.direction.y, jet.direction.x) * 180 / Math.PI
   // Blowing leftward turns the icon over, so mirror it to keep the handle pointing down.
   const flip = jet.direction.x < 0
@@ -41,7 +42,7 @@ export function AirStream({ jet, id, graphics = 'high', size = ICON_SIZE }: { je
       {LANE_PATHS.filter((_, lane) => graphics === 'high' || (graphics === 'medium' ? lane % 2 === 0 : lane === 2)).map((path) => <path key={path} className="air-stream" d={path} />)}
     </g>
     <g transform={flip ? 'scale(1 -1)' : undefined}>
-      <g transform={`translate(${round(MOUTH_X - 21 * size / 24)} ${round(-8.5 * size / 24)})`}><Icon name="blower" size={size} /></g>
+      <g transform={`translate(${round(MOUTH_X - 21 * ICON_SCALE)} ${round(-8.5 * ICON_SCALE)})`}><Icon name="blower" size={ICON_SIZE} /></g>
     </g>
   </g>
 }

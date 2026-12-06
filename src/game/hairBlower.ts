@@ -14,8 +14,8 @@ const FALL = 5
 const TURN = 9
 // Air leaves hair swept this much of the way toward where it was blown.
 const REST = 0.85
-// Wetness removed per second at the center of the stream.
-const DRY = 1
+// Full-strength air dries a strand in a little over a second.
+const DRY = 0.9
 // The wind eases toward the finger's direction of travel, catching up over about this much movement.
 const AIM_RESPONSE = 30
 // Until the finger has travelled this far the direction is still guesswork, so a touch-down wobble can't aim the wind.
@@ -59,13 +59,12 @@ export class HairBlower {
   private strands: WindStrand[]
   private posed: WindPose[] = []
 
-  constructor(look: Look, point: Point, now: number, reducedMotion = false, toward?: Point) {
+  constructor(look: Look, point: Point, now: number, reducedMotion = false) {
     this.flutter = !reducedMotion
     this.finger = point
     this.lastTime = now
     // Hair fans outward from the middle of the head, so start by blowing that way.
-    this.steer(toward && Math.hypot(toward.x - point.x, toward.y - point.y) > 1
-      ? Math.atan2(toward.y - point.y, toward.x - point.x) : point.x < HAIR_CENTER_X ? Math.PI : 0)
+    this.steer(point.x < HAIR_CENTER_X ? Math.PI : 0)
     this.strands = look.hair.map((strand, index) => {
       const points = strandPoints(strand, index)
       const zeros = () => new Array<number>(HAIR_POINTS).fill(0)

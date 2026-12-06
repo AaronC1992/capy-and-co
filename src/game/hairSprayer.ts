@@ -1,18 +1,10 @@
-import { nearestHair, strandPoints } from './hair'
+import { strandPoints } from './hair'
 import type { Point } from './hair'
-import { addShape, HAIR_POINTS, isBald } from './hairLayout'
+import { HAIR_POINTS, isBald } from './hairLayout'
 import type { StrandPose } from './hairLayout'
-import { droopChain, droopOffsets, soakedOffsets } from './hairDroop'
+import { droopChain, droopOffsets } from './hairDroop'
 import type { DroopChain } from './hairDroop'
 import type { HairAirEdit, Look } from './model'
-
-// A full rinse removes lather and dye and leaves the same hanging pose whether it came from the shower or the sprayer.
-export function wholeHeadRinse(look: Look): HairAirEdit[] {
-  return look.hair.flatMap((strand, index) => isBald(strand.length) ? [] : [{
-    index, rinse: true, wetness: 1,
-    shape: addShape(strand.shape, soakedOffsets(strandPoints(strand.curl ? { ...strand, curl: 0 } : strand, index))) ?? null,
-  }])
-}
 
 // A spray bottle held just above and to the left of the fingertip, misting the hair around the fingertip.
 export interface SprayJet {
@@ -113,12 +105,6 @@ export class HairSprayer {
   // Where the bottle is and what it is aimed at, for drawing the mist.
   jet(): SprayJet {
     return sprayJetAt(this.finger)
-  }
-
-  // Aim the carried bottle at the nearest visible lock, including where its wet weight has pulled it.
-  // The soaking model measures water on the original strand, so keep its matching rest point too.
-  nearestHair(probe: Point, reach: number) {
-    return this.active ? nearestHair(this.strands, probe, reach) : null
   }
 
   private sense() {

@@ -2,23 +2,7 @@ import type { Tool } from './model'
 
 // Every tool has its own little sound; the rest are for dressing up, taking pictures, the capybara being poked
 // or tickled, and everything else.
-export type Sound = Tool | 'pop' | 'shutter' | 'chime' | 'poke' | 'sneeze' | 'boing' | 'giggle' | 'munch' | 'sip'
-
-// A song for the living-room radio: where its file is, and the gain that brings it to the radio's level.
-export interface RadioSong {
-  readonly url: string
-  readonly gain: number
-}
-
-const SONG_FADE = 0.3
-const SONG_GAP = 0.8
-
-// Picks any song to start, then never the one that just played, so the radio always changes tune.
-export function pickSong(count: number, previous: number | null, random: () => number = Math.random): number {
-  if (count < 2 || previous === null || previous < 0 || previous >= count) return Math.min(count - 1, Math.floor(random() * count))
-  const index = Math.min(count - 2, Math.floor(random() * (count - 1)))
-  return index >= previous ? index + 1 : index
-}
+export type Sound = Tool | 'pop' | 'shutter' | 'chime' | 'poke' | 'sneeze' | 'boing' | 'giggle'
 
 // The shortest gap between two of the same sound, in seconds, so a held or dragged tool hums along instead of buzzing.
 export const SOUND_GAPS: Record<Sound, number> = {
@@ -38,8 +22,6 @@ export const SOUND_GAPS: Record<Sound, number> = {
   sneeze: 0.9,
   boing: 0.15,
   giggle: 0.3,
-  munch: 0.18,
-  sip: 0.18,
 }
 
 // Growing hair climbs up a happy little scale.
@@ -74,10 +56,6 @@ export class SalonAudio {
   private noise: AudioBuffer | null = null
   private heard = new Map<Sound, number>()
   private step = 0
-  // Counts radio stops, so a song that finishes loading after the radio was turned off stays quiet.
-  private radioTurn = 0
-  private song: { source: AudioBufferSourceNode; gain: GainNode } | null = null
-  private lastSong: number | null = null
 
   async play(sound: Sound = 'chime'): Promise<void> {
     if (typeof AudioContext === 'undefined') throw new Error('This browser does not support Web Audio.')
@@ -93,86 +71,12 @@ export class SalonAudio {
     this.voice(context, sound, now)
   }
 
-  // Starts sound inside a tap or key press, since phones only let the radio be heard after one.
-  async wake(): Promise<void> {
-    if (typeof AudioContext === 'undefined') throw new Error('This browser does not support Web Audio.')
-    this.context ??= new AudioContext()
-    const context = this.context
-    if (context.state !== 'suspended') return
-    try {
-      await context.resume()
-    } catch (error) {
-      if (this.context !== context) return
-      if (error instanceof DOMException && error.name === 'NotAllowedError') {
-        console.info('Radio audio is waiting for a tap:', error)
-      } else throw error
-    }
-  }
-
-  // Plays random songs back to back until stopRadio. Resolves once the first song is queued or has failed.
-  startRadio(songs: readonly RadioSong[], onError: (error: unknown) => void): Promise<void> {
-    this.stopRadio()
-    return this.nextSong(this.radioTurn, songs, onError, 0)
-  }
-
-  stopRadio(): void {
-    this.radioTurn += 1
-    const song = this.song
-    const context = this.context
-    this.song = null
-    if (!song || !context) return
-    const now = context.currentTime
-    const level = song.gain.gain
-    level.cancelScheduledValues(now)
-    level.setValueAtTime(level.value, now)
-    level.linearRampToValueAtTime(0, now + SONG_FADE)
-    song.source.stop(now + SONG_FADE + 0.02)
-  }
-
   async dispose(): Promise<void> {
     const context = this.context
     this.context = null
     this.noise = null
     this.heard.clear()
-    this.radioTurn += 1
-    this.song = null
     if (context && context.state !== 'closed') await context.close()
-  }
-
-  private async nextSong(turn: number, songs: readonly RadioSong[], onError: (error: unknown) => void, delay: number): Promise<void> {
-    try {
-      if (!songs.length) throw new Error('The radio has no songs to play.')
-      if (typeof AudioContext === 'undefined') throw new Error('This browser does not support Web Audio.')
-      const context = this.context ??= new AudioContext()
-      // Before the first tap the song is queued silently; wake() lets it play.
-      if (context.state === 'suspended') void this.wake().catch(error => {
-        if (turn === this.radioTurn) onError(error)
-      })
-      const index = pickSong(songs.length, this.lastSong)
-      const response = await fetch(songs[index].url)
-      if (!response.ok) throw new Error(`A radio song could not load (${response.status}).`)
-      const buffer = await context.decodeAudioData(await response.arrayBuffer())
-      if (turn !== this.radioTurn || this.context !== context) return
-      const source = context.createBufferSource()
-      source.buffer = buffer
-      const gain = context.createGain()
-      const start = context.currentTime + delay
-      gain.gain.setValueAtTime(0, start)
-      gain.gain.linearRampToValueAtTime(songs[index].gain, start + 0.05)
-      source.connect(gain).connect(context.destination)
-      source.onended = () => {
-        source.disconnect()
-        gain.disconnect()
-        if (this.song?.source !== source) return
-        this.song = null
-        void this.nextSong(turn, songs, onError, SONG_GAP)
-      }
-      this.song = { source, gain }
-      source.start(start)
-      this.lastSong = index
-    } catch (error) {
-      if (turn === this.radioTurn) onError(error)
-    }
   }
 
   private voice(context: AudioContext, sound: Sound, now: number) {
@@ -241,14 +145,6 @@ export class SalonAudio {
         break
       case 'giggle':
         [0, 0.11, 0.22].forEach((at, hee) => note({ at, type: 'triangle', pitch: [1050 - hee * 60, 1350 - hee * 60, 1000 - hee * 60], length: 0.09, volume: 0.045 }))
-        break
-      case 'munch':
-        note({ at: 0.025, type: 'triangle', pitch: [330, 250], length: 0.1, volume: 0.035 })
-        rush({ filter: 'lowpass', pitch: [900, 520], q: 0.6, length: 0.1, volume: 0.035 })
-        break
-      case 'sip':
-        rush({ filter: 'bandpass', pitch: [880, 1500, 980], q: 1.4, length: 0.23, volume: 0.026 })
-        note({ at: 0.2, pitch: [480, 290], length: 0.09, volume: 0.03 })
         break
     }
   }

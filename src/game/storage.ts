@@ -1,19 +1,15 @@
-import { CHARACTERS, createLook, createLooks, DEFAULT_OUTFIT, GLASSES, HAIR_BEND_LIMITS, HAIR_GROUP_COUNT, HATS, HEADBANDS, HEX_COLOR, isClip, MAKEUP, mapCharacters, MAX_CLIPS, OUTFITS, SHOES, STAGE, STRAND_COUNT, validSprayLayers, WEARABLES } from './model'
+import { CHARACTERS, createLooks, DEFAULT_OUTFIT, GLASSES, HAIR_BEND_LIMITS, HAIR_GROUP_COUNT, HATS, HEADBANDS, HEX_COLOR, isClip, MAKEUP, MAX_CLIPS, OUTFITS, STAGE, STRAND_COUNT, validSprayLayers, WEARABLES } from './model'
 import { isHairShape, MAX_LENGTH, MIN_LENGTH } from './hairLayout'
-import { isScene, MAX_CAST } from './photoBooth'
+import { isScene } from './photoBooth'
 import type { Scene } from './photoBooth'
 import type { CharacterId, Clip, Look, Looks, MakeupSlot, Outfit, Strand } from './model'
 import { freshNails, isNails } from './nails'
-import { freshHome, isHomeState, isLegacyHomeState, isRoom, ORIGINAL_RESIDENTS, residentsInRoom, widenPositions } from './home'
-import type { HomeState, ResidentRooms, RoomId } from './home'
 
 export const STORAGE_KEY = 'capy-and-co:v1'
 export const MAX_PHOTOS = 12
-// Photos from before the photo booth have no scene, and photos of one friend have no others.
-// `look` is the first friend in the picture and `others` are the rest of the group.
-export interface Photo { id: string; look: Look; createdAt: string; scene?: Scene; others?: Look[] }
-export const SAVE_VERSION = 9
-export interface SavedGame { version: typeof SAVE_VERSION; active: CharacterId | null; locations: ResidentRooms; home: HomeState; looks: Looks; photos: Photo[]; sound: boolean }
+// Photos from before the photo booth have no scene.
+export interface Photo { id: string; look: Look; createdAt: string; scene?: Scene }
+export interface SavedGame { version: 3; active: CharacterId; looks: Looks; photos: Photo[]; sound: boolean }
 // Saves made when curls were simply on or off hold a yes or no instead of how curly the hair is,
 // and saves from before dress-up have no outfit at all.
 type StoredStrand = Omit<Strand, 'curl'> & { curl: number | boolean }
@@ -30,25 +26,20 @@ const LEGACY_CLIPS: Partial<Record<LegacyAccessory, Clip>> = {
 type Wearables = Pick<Look, 'hat' | 'glasses' | 'headband' | 'clips' | 'placed'>
 type StoredWear = (Wearables & { accessory?: undefined }) | ({ accessory: LegacyAccessory } & Partial<Record<keyof Wearables, undefined>>)
 // Saves from before makeup have none on.
-type OptionalStyle = MakeupSlot | 'bracelet' | 'necklace' | 'nails' | 'shoes'
+type OptionalStyle = MakeupSlot | 'bracelet' | 'necklace' | 'nails'
 type StoredLook = Omit<Look, 'hair' | 'outfit' | keyof Wearables | OptionalStyle> & Partial<Pick<Look, OptionalStyle>> & { outfit?: Outfit; hair: StoredStrand[] } & StoredWear
 const MAKEUP_SLOTS = Object.keys(MAKEUP) as MakeupSlot[]
-type StoredRoster<T> = Record<typeof ORIGINAL_RESIDENTS[number], T> & Partial<Record<CharacterId, T>>
-type StoredGame = Pick<SavedGame, 'sound'> & {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | typeof SAVE_VERSION
-  household?: unknown
-  locations?: StoredRoster<RoomId | null>
-  active?: unknown
-  home?: unknown
-  looks: StoredRoster<StoredLook>
-  photos: (Omit<Photo, 'look' | 'others'> & { look: StoredLook; others?: StoredLook[] })[]
+type StoredGame = Omit<SavedGame, 'version' | 'looks' | 'photos'> & {
+  version: 1 | 2 | 3
+  looks: Record<CharacterId, StoredLook>
+  photos: (Omit<Photo, 'look'> & { look: StoredLook })[]
 }
 export interface StoragePort { getItem(key: string): string | null; setItem(key: string, value: string): void }
 // How curly hair that was saved as "curly" comes back: noticeably wavy, with room to curl tighter.
 const LEGACY_CURL = 0.4
 
 export function freshSave(): SavedGame {
-  return { version: SAVE_VERSION, active: 'mochi', locations: mapCharacters(id => id === 'mochi' ? 'living-room' : null), home: freshHome(), looks: createLooks(), photos: [], sound: true }
+  return { version: 3, active: 'mochi', looks: createLooks(), photos: [], sound: false }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -102,7 +93,6 @@ export function isLook(value: unknown, legacy = false): value is StoredLook {
   if (value.bracelet !== undefined && !WEARABLES.bracelet.some(item => item === value.bracelet)) return false
   if (value.necklace !== undefined && !WEARABLES.necklace.some(item => item === value.necklace)) return false
   if (value.outfit !== undefined && !OUTFITS.some((o) => o === value.outfit)) return false
-  if (value.shoes !== undefined && !SHOES.some(item => item === value.shoes)) return false
   return Array.isArray(value.hair) && (value.hair.length === STRAND_COUNT || (legacy && value.hair.length === HAIR_GROUP_COUNT)) && value.hair.every((strand: unknown, index: number) =>
     isRecord(strand)
     && typeof strand.length === 'number' && Number.isFinite(strand.length) && strand.length >= MIN_LENGTH && strand.length <= MAX_LENGTH
@@ -120,43 +110,19 @@ export function isLook(value: unknown, legacy = false): value is StoredLook {
   )
 }
 
-function isRoster(value: unknown, legacy: boolean, valid: (entry: unknown, id: CharacterId) => boolean): boolean {
-  if (!isRecord(value) || Array.isArray(value)) return false
-  const required = legacy ? ORIGINAL_RESIDENTS : CHARACTERS.map(friend => friend.id)
-  return required.every(id => Object.hasOwn(value, id))
-    && Object.entries(value).every(([id, entry]) => isCharacter(id) && valid(entry, id))
-}
-
 function isSave(value: unknown): value is StoredGame {
-  if (!isRecord(value) || typeof value.version !== 'number' || ![1, 2, 3, 4, 5, 6, 7, 8, SAVE_VERSION].includes(value.version) || typeof value.sound !== 'boolean'
-    || (value.household !== undefined && !Array.isArray(value.household))
-    || (value.version >= 7 && !isRoster(value.locations, value.version < SAVE_VERSION, v => v === null || isRoom(v)))
-    || (value.version === 5 && !isHomeState(value.home) && !isLegacyHomeState(value.home))
-    || (value.version >= 6 && !isHomeState(value.home))
-    || (value.home !== undefined && !isHomeState(value.home) && !(value.version === 5 && isLegacyHomeState(value.home)))) return false
+  if (!isRecord(value) || ![1, 2, 3].includes(value.version as number) || !isCharacter(value.active) || typeof value.sound !== 'boolean' || !isRecord(value.looks)) return false
   // An already-open tab can save its old 13-strand state during a development refresh.
-  if (!isRoster(value.looks, value.version < SAVE_VERSION, (look, id) => isLook(look, true) && look.character === id)) return false
+  const looks = value.looks
+  if (!CHARACTERS.every(({ id }) => isLook(looks[id], true) && looks[id].character === id)) return false
   if (!Array.isArray(value.photos) || value.photos.length > MAX_PHOTOS) return false
   const ids = new Set<string>()
   return value.photos.every((photo: unknown) => {
     if (!isRecord(photo) || typeof photo.id !== 'string' || !photo.id || ids.has(photo.id) || !isLook(photo.look, true)
-      || typeof photo.createdAt !== 'string' || !Number.isFinite(Date.parse(photo.createdAt)) || (photo.scene !== undefined && !isScene(photo.scene))
-      || (photo.others !== undefined && (!Array.isArray(photo.others) || photo.others.length >= MAX_CAST || !photo.others.every((other: unknown) => isLook(other, true))))) return false
+      || typeof photo.createdAt !== 'string' || !Number.isFinite(Date.parse(photo.createdAt)) || (photo.scene !== undefined && !isScene(photo.scene))) return false
     ids.add(photo.id)
     return true
   })
-}
-
-function migrateHousehold(value: unknown, active: unknown, room: RoomId): ResidentRooms {
-  const members = Array.isArray(value) ? value.filter(isCharacter) : []
-  if (!members.length) members.push(isCharacter(active) ? active : 'mochi')
-  return mapCharacters(id => members.includes(id) ? room : null)
-}
-
-function readHome(value: unknown): HomeState {
-  if (isHomeState(value)) return value
-  if (isLegacyHomeState(value)) return { room: value.room, musicPlaying: value.musicPlaying, snack: value.snack, activity: null }
-  return freshHome()
 }
 
 function readCurl(curl: number | boolean): number {
@@ -185,7 +151,6 @@ function readLook(look: StoredLook): Look {
   return {
     character: look.character,
     outfit: look.outfit ?? DEFAULT_OUTFIT,
-    shoes: look.shoes ?? 'none',
     ...readWearables(look),
     nails: look.nails ?? freshNails(),
     bracelet: look.bracelet ?? 'none',
@@ -204,19 +169,10 @@ export function loadGame(storage: StoragePort): { data: SavedGame; error: string
     if (text === null) return { data: freshSave(), error: null }
     const parsed: unknown = JSON.parse(text)
     if (!isSave(parsed)) throw new Error('The saved salon data has an invalid format.')
-    const saved = readHome(parsed.home)
-    const home = parsed.version >= 8 || !saved.positions ? saved : { ...saved, positions: widenPositions(saved.positions) }
-    const savedLocations = parsed.version >= 7 ? parsed.locations : undefined
-    const locations = savedLocations ? mapCharacters(id => savedLocations[id] ?? null) : migrateHousehold(parsed.household, parsed.active, home.room)
-    const active = isCharacter(parsed.active) && locations[parsed.active] === home.room
-      ? parsed.active : residentsInRoom(locations, home.room)[0] ?? null
     return { data: {
-      version: SAVE_VERSION, active, locations, home, sound: parsed.sound,
-      looks: mapCharacters(id => {
-        const stored = parsed.looks[id]
-        return stored ? readLook(stored) : createLook(id)
-      }),
-      photos: parsed.photos.map(({ others, ...photo }): Photo => others ? { ...photo, look: readLook(photo.look), others: others.map(readLook) } : { ...photo, look: readLook(photo.look) }),
+      ...parsed, version: 3,
+      looks: { mochi: readLook(parsed.looks.mochi), biscuit: readLook(parsed.looks.biscuit), cocoa: readLook(parsed.looks.cocoa) },
+      photos: parsed.photos.map((photo) => ({ ...photo, look: readLook(photo.look) })),
     }, error: null }
   } catch (error) {
     console.warn('Could not load the local salon:', error)
@@ -234,15 +190,9 @@ export function saveGame(storage: StoragePort, data: SavedGame): string | null {
   }
 }
 
-function copyLook(look: Look): Look {
-  const copy: Look = { ...look, nails: [...look.nails], hair: look.hair.map((strand) => ({ ...strand })), clips: look.clips.map((clip) => ({ ...clip })) }
-  if (look.placed) copy.placed = copyPlaced(look.placed)
-  return copy
-}
-
-export function addPhoto(photos: Photo[], look: Look, id: string, date: string, scene?: Scene, others: readonly Look[] = []): Photo[] {
-  const photo: Photo = { id, createdAt: date, look: copyLook(look) }
-  if (scene) photo.scene = { ...scene, stickers: scene.stickers.map((sticker) => ({ ...sticker })), ...(scene.cast && { cast: scene.cast.map((member) => ({ ...member })) }) }
-  if (others.length) photo.others = others.map(copyLook)
+export function addPhoto(photos: Photo[], look: Look, id: string, date: string, scene?: Scene): Photo[] {
+  const photo: Photo = { id, createdAt: date, look: { ...look, nails: [...look.nails], hair: look.hair.map((strand) => ({ ...strand })), clips: look.clips.map((clip) => ({ ...clip })) } }
+  if (look.placed) photo.look.placed = copyPlaced(look.placed)
+  if (scene) photo.scene = { ...scene, stickers: scene.stickers.map((sticker) => ({ ...sticker })) }
   return [photo, ...photos].slice(0, MAX_PHOTOS)
 }

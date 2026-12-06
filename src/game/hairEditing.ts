@@ -29,7 +29,7 @@ function shapedCutFraction(strand: Strand, reach: number, direction: number, hei
 }
 
 // How close the scissors have to come to a lock to cut it.
-export const CUT_REACH = 16
+const CUT_REACH = 16
 
 // Where along two straight pieces they come closest: `along` is the share of the way from `a` to `b`.
 function closestApproach(a: Point, b: Point, from: Point, to: Point): { distance: number; along: number } {

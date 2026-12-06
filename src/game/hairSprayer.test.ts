@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HairSprayer, SPRAY_RADIUS, wholeHeadRinse } from './hairSprayer'
+import { HairSprayer, SPRAY_RADIUS } from './hairSprayer'
 import { strandPoints } from './hair'
 import type { Point } from './hair'
 import { HAIR_POINTS, HAIR_SHAPE_LENGTH, MIN_LENGTH } from './hairLayout'
@@ -40,37 +40,6 @@ const wetnessOf = (look: Look, index = STRAND) => look.hair[index].wetness ?? 0
 const nearest = (look: Look, index: number, finger: Point) => Math.min(...strandPoints(look.hair[index], index).slice(1).map((point) => Math.hypot(point.x - finger.x, point.y - finger.y)))
 
 describe('the water sprayer', () => {
-  it('rinses all visible locks in a shower or explicit whole-head wash, preserving the haircut and skipping bare scalp', () => {
-    const base = createLook('cocoa')
-    base.hair = base.hair.map(strand => ({ ...strand, soapy: true, glitter: true, color: '#ffccee', curl: .6 }))
-    base.hair[0] = { ...base.hair[0], length: MIN_LENGTH }
-    const result = applyHairAir(base, wholeHeadRinse(base))
-    expect(result.hair[0]).toBe(base.hair[0])
-    for (const [i, strand] of result.hair.entries()) {
-      if (i === 0) continue
-      expect(strand).toMatchObject({ color: natural(base), length: base.hair[i].length, curl: 0, soapy: false, wetness: 1 })
-      expect(strand.glitter).toBeUndefined()
-    }
-    expect(result.hair.some(strand => strand.shape?.some(value => Math.abs(value) > 1))).toBe(true)
-    expect(base.hair[1].soapy).toBe(true)
-  })
-  it('starts aiming within reach of actual hair, follows its wet tip, and loses the target out of reach or on release', () => {
-    const base = createLook('mochi')
-    base.hair = base.hair.map((strand, index) => index === STRAND ? strand : { ...strand, length: MIN_LENGTH })
-    const tip = restPoint(base, HAIR_POINTS), above = { x: tip.x, y: tip.y - 20 }
-    const spray = new HairSprayer(base, above, 0)
-    expect(spray.nearestHair(above, 19)).toBeNull()
-    const target = spray.nearestHair(above, 21)!
-    expect(target.point).toEqual(tip)
-    expect(target.distance).toBeCloseTo(20)
-    expect(spray.move(target.rest, FRAME).map(edit => edit.index)).toEqual([STRAND])
-    const offsets = spray.poses(true)[0].offsets
-    const hangingTip = { x: tip.x + offsets.at(-2)!, y: tip.y + offsets.at(-1)! }
-    expect(spray.nearestHair(hangingTip, 1)?.rest).toEqual(tip)
-    expect(spray.nearestHair({ x: tip.x, y: 499 }, 21)).toBeNull()
-    spray.stop()
-    expect(spray.nearestHair(hangingTip, 21)).toBeNull()
-  })
   it('wets the hair in the mist and leaves hair outside it dry', () => {
     const { base, finger, look, edits } = sprayMiddle(0.5)
     const touched = new Set(edits.map((edit) => edit.index))

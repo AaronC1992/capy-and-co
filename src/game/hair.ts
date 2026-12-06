@@ -6,24 +6,6 @@ import { hairRoot } from './hairline'
 export { isSideStrand, lengthScale, MIN_REACH } from './hairLayout'
 
 export interface Point { x: number; y: number }
-export interface HairSample { base: Point[]; pose?: HairShape }
-
-// Hit the displayed lock, retaining its original point for models that measure a stroke against its starting pose.
-export function nearestHair(samples: readonly HairSample[], probe: Point, reach: number, from: Point = probe) {
-  let nearest: { point: Point; rest: Point; distance: number } | null = null
-  let limit = reach * reach
-  for (const { base, pose } of samples) {
-    for (let i = 0; i < base.length; i++) {
-      const rest = base[i], x = rest.x + (pose?.[i * 2] ?? 0), y = rest.y + (pose?.[i * 2 + 1] ?? 0)
-      const closest = from === probe ? probe : closestPointOnStroke({ x, y }, from, probe)
-      const squared = (x - closest.x) ** 2 + (y - closest.y) ** 2
-      if (squared >= limit) continue
-      limit = squared
-      nearest = { point: { x, y }, rest, distance: Math.sqrt(squared) }
-    }
-  }
-  return nearest
-}
 // Temporary brush motion per strand; undefined means the strand is at rest.
 export type HairOffsets = readonly (HairShape | undefined)[]
 export const FLOW_DISTANCE = 25

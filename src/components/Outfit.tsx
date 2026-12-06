@@ -644,17 +644,10 @@ export const OutfitFront = memo(function OutfitFront(props: ArtProps) {
   return <>{ART[props.outfit].front(props)}</>
 })
 
-// Each foot is its own group so a carried friend can paddle them; `StyledPaws` wraps the toenails the same way.
 export const Paws = memo(function Paws({ fur }: { fur: string }) {
   return <>
-    <g className="foot foot-left">
-      <path d="M172 433c-19 12-22 34-4 36h35l14-33" fill={fur} stroke={FUR_LINE} strokeWidth="3" />
-      <path d="M177 458v10m10-10v10" stroke={FUR_LINE} strokeWidth="3" strokeLinecap="round" />
-    </g>
-    <g className="foot foot-right">
-      <path d="M286 436l14 33h35c18-2 15-24-4-36" fill={fur} stroke={FUR_LINE} strokeWidth="3" />
-      <path d="M313 458v10m10-10v10" stroke={FUR_LINE} strokeWidth="3" strokeLinecap="round" />
-    </g>
+    <path d="M172 433c-19 12-22 34-4 36h35l14-33m69 0 14 33h35c18-2 15-24-4-36" fill={fur} stroke={FUR_LINE} strokeWidth="3" />
+    <path d="M177 458v10m10-10v10m126-10v10m10-10v10" stroke={FUR_LINE} strokeWidth="3" strokeLinecap="round" />
   </>
 })
 

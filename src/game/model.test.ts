@@ -12,15 +12,6 @@ const style = (tool: Tool, strands = [3], checkpoint = true): SalonAction => ({
 })
 
 describe('salon gameplay', () => {
-  it('cannot style an absent friend or carry their undo history into the next selection', () => {
-    const styled = salonReducer(initial(), { type: 'outfit', outfit: 'wizard' })
-    const empty = salonReducer(styled, { type: 'select', character: null })
-    expect(salonReducer(empty, style('snip'))).toBe(empty)
-    expect(salonReducer(empty, { type: 'undo' })).toBe(empty)
-    const next = salonReducer(empty, { type: 'select', character: 'cocoa' })
-    expect(salonReducer(next, { type: 'undo' })).toBe(next)
-    expect(next.looks).toBe(styled.looks)
-  })
   it('layers strokes on the same nail, erases locally, and keeps one undo per gesture', () => {
     const before = initial()
     const change = (state: SalonState, finish: NailFinish, checkpoint: boolean) => salonReducer(state, {
@@ -238,7 +229,6 @@ describe('salon gameplay', () => {
     const indices = Array.from({ length: STRAND_COUNT }, (_, i) => i)
     const allSoaped = salonReducer(rinsed, style('soap', indices))
     expect(allSoaped.looks.mochi.hair.every((strand) => strand.soapy)).toBe(true)
-    expect(salonReducer(allSoaped, style('soap', indices))).toBe(allSoaped)
     const allRinsed = salonReducer(allSoaped, style('wash', indices))
     expect(allRinsed.looks.mochi.hair.every((strand) => !strand.soapy)).toBe(true)
   })
@@ -281,21 +271,10 @@ describe('salon gameplay', () => {
   })
   it('supports undoing accessories and reset', () => {
     const dressed = salonReducer(initial(), { type: 'wear', slot: 'hat', item: 'party' })
-    const reset = salonReducer(dressed, { type: 'reset', room: 'bedroom' })
+    const reset = salonReducer(dressed, { type: 'reset' })
     expect(reset.looks.mochi.hat).toBe('none')
     expect(salonReducer(reset, { type: 'undo' }).looks.mochi.hat).toBe('party')
     expect(salonReducer(dressed, { type: 'undo' }).looks.mochi.hat).toBe('none')
-  })
-  it('keeps grooming separate from wardrobe on reset and never undoes edits across rooms', () => {
-    const makeup = salonReducer(initial(), { type: 'wear', slot: 'blush', item: 'rosy' })
-    const nextRoom = salonReducer(makeup, { type: 'leaveRoom' })
-    expect(salonReducer(nextRoom, { type: 'undo' })).toBe(nextRoom)
-    const dressed = salonReducer(nextRoom, { type: 'wear', slot: 'hat', item: 'party' })
-    const wardrobeReset = salonReducer(dressed, { type: 'reset', room: 'bedroom' })
-    expect(wardrobeReset.looks.mochi).toMatchObject({ hat: 'none', blush: 'rosy' })
-    const groomingReset = salonReducer(salonReducer(dressed, { type: 'leaveRoom' }), { type: 'reset', room: 'bathroom' })
-    expect(groomingReset.looks.mochi).toMatchObject({ hat: 'party', blush: 'none' })
-    expect(salonReducer(groomingReset, { type: 'undo' }).looks.mochi).toEqual(dressed.looks.mochi)
   })
   it('takes off every clip, hat, glasses and headband as one undo, leaving makeup and the outfit on', () => {
     let dressed = salonReducer(initial(), { type: 'wear', slot: 'hat', item: 'party' })
@@ -549,17 +528,6 @@ describe('dress up', () => {
     expect(DEFAULT_OUTFIT).toBe('cozy')
     for (const look of Object.values(createLooks())) expect(look.outfit).toBe(DEFAULT_OUTFIT)
   })
-  it('changes shoes independently of the outfit and accessories, with one undo per pair', () => {
-    const outfit = salonReducer(initial(), { type: 'outfit', outfit: 'fairy' })
-    const hat = salonReducer(outfit, { type: 'wear', slot: 'hat', item: 'tiara' })
-    const boots = salonReducer(hat, { type: 'wear', slot: 'shoes', item: 'rain-boots' })
-    const sandals = salonReducer(boots, { type: 'wear', slot: 'shoes', item: 'sea-sandals' })
-    expect(sandals.looks.mochi).toEqual({ ...hat.looks.mochi, shoes: 'sea-sandals' })
-    expect(sandals.looks.cocoa.shoes).toBe('none')
-    expect(salonReducer(sandals, { type: 'undo' })).toEqual(boots)
-    expect(salonReducer(sandals, { type: 'undress' }).looks.mochi.shoes).toBe('sea-sandals')
-    expect(salonReducer(sandals, { type: 'reset', room: 'bedroom' }).looks.mochi.shoes).toBe('none')
-  })
   it('puts an outfit on only the active friend, as one undo, leaving her hair and accessory alone', () => {
     const styled = salonReducer(salonReducer(initial(), style('color')), { type: 'wear', slot: 'hat', item: 'crown' })
     const dressed = salonReducer(styled, { type: 'outfit', outfit: 'wizard' })
@@ -591,7 +559,7 @@ describe('dress up', () => {
       state = salonReducer(state, { type: 'outfit', outfit })
       expect(state.looks.mochi.outfit).toBe(outfit)
     }
-    const reset = salonReducer(state, { type: 'reset', room: 'bedroom' })
+    const reset = salonReducer(state, { type: 'reset' })
     expect(reset.looks.mochi.outfit).toBe(DEFAULT_OUTFIT)
     expect(salonReducer(reset, { type: 'undo' }).looks.mochi.outfit).toBe(OUTFITS.at(-1))
   })

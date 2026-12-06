@@ -1,6 +1,5 @@
 import { useId } from 'react'
 import type { Blush, Eyeshadow, Lashes, Lipstick, MakeupSlot } from '../game/model'
-import type { MakeupJob } from '../game/makeupApply'
 
 export const LASH_LABELS: Record<Lashes, string> = {
   none: 'No lashes', natural: 'Natural lashes', long: 'Long lashes', curly: 'Curly lashes', doll: 'Doll lashes', sparkle: 'Sparkle lashes', rainbow: 'Rainbow lashes',
@@ -89,7 +88,7 @@ export function LashArt({ lashes, lids }: { lashes: Lashes; lids: readonly [Lid,
   </g>
 }
 
-export const SHADOW_COLORS: Record<Exclude<Eyeshadow, 'none' | 'rainbow'>, string> = { pink: '#f2a0bf', lilac: '#b99be0', sky: '#8fc8ec', peach: '#f6b48a', gold: '#e8c25a' }
+const SHADOW_COLORS: Record<Exclude<Eyeshadow, 'none' | 'rainbow'>, string> = { pink: '#f2a0bf', lilac: '#b99be0', sky: '#8fc8ec', peach: '#f6b48a', gold: '#e8c25a' }
 
 // A crescent of color from the lid up toward the brow, reaching a little past both corners so it frames the eye, with a wing at the outer corner.
 function shadowPath(lid: Lid, right: boolean) {
@@ -119,7 +118,7 @@ export function EyeshadowArt({ eyeshadow, lids, id }: { eyeshadow: Eyeshadow; li
   </g>
 }
 
-export const BLUSH_COLORS = { rosy: '#ee7489', peach: '#f59767', berry: '#c24f86' } as const
+const BLUSH_COLORS = { rosy: '#ee7489', peach: '#f59767', berry: '#c24f86' } as const
 // The middle of the left cheek where it peeks out beside the muzzle; the right cheek mirrors it.
 const CHEEK: Pair = [170, 285]
 const FRECKLES: readonly Pair[] = [[-7, -2], [1, -6], [7, -1], [-2, 4], [-10, 5], [5, 6]]
@@ -140,7 +139,7 @@ export function BlushArt({ blush, id }: { blush: Blush; id: string }) {
   </g>
 }
 
-export const LIP_COLORS: Record<Exclude<Lipstick, 'none'>, string> = { pink: '#e77f9f', cherry: '#d9475b', coral: '#f08a6c', berry: '#a8457a', gloss: '#f4a7b9', glitter: '#d86fa8' }
+const LIP_COLORS: Record<Exclude<Lipstick, 'none'>, string> = { pink: '#e77f9f', cherry: '#d9475b', coral: '#f08a6c', berry: '#a8457a', gloss: '#f4a7b9', glitter: '#d86fa8' }
 // Each mouth's lips, painted wider than its line, and where the light catches glossy lips.
 const LIPS: Record<LipShape, { d: string; width: number; shine: Pair }> = {
   smile: { d: 'M233 317q17 17 34 0', width: 9, shine: [243.5, 327.4] },
@@ -183,69 +182,4 @@ export function MakeupIcon({ slot, item }: { slot: MakeupSlot; item: string }) {
       <path d="M233 317q17 17 34 0" fill="none" stroke="#805b45" strokeWidth="3.5" strokeLinecap="round" />
     </>}
   </svg>
-}
-
-const LASH_TUBES: Record<Exclude<Lashes, 'none' | 'rainbow'>, string> = { natural: '#6a5a5f', long: '#7a5aa6', curly: '#5d9ac2', doll: '#e08aa8', sparkle: '#e8c25a' }
-const BLUSH_TOOL_COLORS: Record<Exclude<Blush, 'none'>, string> = { ...BLUSH_COLORS, hearts: '#f17895', stars: '#f7cc5f', freckles: '#8e5f45' }
-
-// The name of a makeup tool for the shelf, e.g. "Makeup tool: Cherry lips".
-export function makeupLabel(job: MakeupJob) {
-  if (job.kind === 'remove') return 'Makeup remover pad'
-  const labels: Record<MakeupSlot, Record<string, string>> = { lashes: LASH_LABELS, eyeshadow: EYESHADOW_LABELS, blush: BLUSH_LABELS, lipstick: LIPSTICK_LABELS }
-  return `Makeup tool: ${labels[job.slot][job.item]}`
-}
-
-// Where each tool touches the face, in its own 24 x 24 picture. The remover pad is flat, so it touches with its middle.
-export function makeupTip(job: MakeupJob): Pair {
-  if (job.kind === 'remove') return [12, 12]
-  return job.slot === 'lipstick' ? [12.4, 2.6] : [12, job.slot === 'lashes' ? 2.6 : 3]
-}
-
-// A lipstick, a pair of brushes, a mascara wand or the remover pad, drawn upright in a 24 x 24 picture with the tip at the top.
-export function MakeupToolShapes({ job }: { job: MakeupJob }) {
-  const id = useId().replace(/:/g, '')
-  if (job.kind === 'remove') return <g className="makeup-tool" data-tool="remover">
-    <ellipse cx="12" cy="21" rx="7" ry="1.6" fill="#70584d" opacity=".16" />
-    <circle cx="12" cy="12" r="8.6" fill="#fff8f3" stroke="#dfcbc3" strokeWidth="1.2" />
-    <circle cx="12" cy="12" r="5.9" fill="none" stroke="#efdcd5" strokeWidth="1.1" strokeDasharray="1.6 1.4" />
-    <path d="M8.4 9.2q3-2.4 6.8-.9" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" opacity=".9" />
-    <path d="M9 15.2q3.2 1.6 6.4-.4" fill="none" stroke="#f3c9cd" strokeWidth="1.4" strokeLinecap="round" />
-  </g>
-  const { slot, item } = job
-  if (slot === 'lipstick') return <g className="makeup-tool" data-tool="lipstick">
-    <path d="M9.6 11.2V6.6L12.7 2.4l2 .9v7.9Z" fill={LIP_COLORS[item as keyof typeof LIP_COLORS] ?? LIP_COLORS.pink} stroke="#00000022" strokeWidth=".5" strokeLinejoin="round" />
-    <path d="M11 10V7.3" stroke="#fff" strokeWidth="1" strokeLinecap="round" opacity=".45" />
-    <rect x="8.8" y="11" width="6.8" height="3.2" rx=".9" fill="#d9c48a" /><path d="M9.4 12.2h5.6" stroke="#f4e6b6" strokeWidth=".9" strokeLinecap="round" />
-    <rect x="8.4" y="14" width="7.6" height="8.6" rx="1.3" fill="#403b48" /><path d="M9.7 15.2v6.4" stroke="#8a8396" strokeWidth="1" strokeLinecap="round" opacity=".6" />
-    <rect x="8.4" y="18.6" width="7.6" height="1.2" fill="#d9c48a" />
-  </g>
-  if (slot === 'lashes') {
-    const tube = item === 'rainbow' ? `url(#${id}-rainbow)` : LASH_TUBES[item as keyof typeof LASH_TUBES] ?? LASH_TUBES.natural
-    return <g className="makeup-tool" data-tool="lashes">
-      {item === 'rainbow' && <defs><linearGradient id={`${id}-rainbow`} x1="0" y1="0" x2="0" y2="1">
-        {RAINBOW.map((color, index) => <stop key={color} offset={index / (RAINBOW.length - 1)} stopColor={color} />)}</linearGradient></defs>}
-      <rect x="10.5" y="2.6" width="3" height="9.2" rx="1.5" fill="#35303a" />
-      <path d="M9.4 4.2h1.1m-1.3 2.2h1.3m-1.1 2.2h1.1m4 -4.4h1.1m.1 2.2h-1.3m1.1 2.2h-1.1" stroke="#35303a" strokeWidth=".9" strokeLinecap="round" />
-      <path d="M12 11.6v2.8" stroke="#a9a1b0" strokeWidth="1.2" />
-      <rect x="8.8" y="14" width="6.4" height="8.6" rx="2" fill={tube} stroke="#00000018" strokeWidth=".5" />
-      <path d="M10.2 15.6v5.4" stroke="#fff" strokeWidth="1" strokeLinecap="round" opacity=".4" />
-      {item === 'sparkle' && <path d="m12 17.2.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6Z" fill="#fffbe8" />}
-    </g>
-  }
-  const color = slot === 'blush' ? BLUSH_TOOL_COLORS[item as keyof typeof BLUSH_TOOL_COLORS] ?? BLUSH_COLORS.rosy
-    : item === 'rainbow' ? `url(#${id}-rainbow)` : SHADOW_COLORS[item as keyof typeof SHADOW_COLORS] ?? SHADOW_COLORS.pink
-  const fat = slot === 'blush'
-  return <g className="makeup-tool" data-tool={slot}>
-    {!fat && item === 'rainbow' && <defs><linearGradient id={`${id}-rainbow`} x1="0" y1="1" x2="0" y2="0">
-      {RAINBOW.map((shade, index) => <stop key={shade} offset={index / (RAINBOW.length - 1)} stopColor={shade} />)}</linearGradient></defs>}
-    <path d={fat ? 'M7.2 10.4C6.4 5.4 8.8 2.6 12 2.6s5.6 2.8 4.8 7.8Z' : 'M9.6 9.8C9.1 5.2 10.4 2.8 12 2.8s2.9 2.4 2.4 7Z'} fill={color} />
-    <path d={fat ? 'M9.4 8.8C9.2 6 10.3 4.4 11.6 4' : 'M11 8.4C10.8 6.4 11.2 4.8 11.8 4.2'} fill="none" stroke="#fff" strokeWidth="1" strokeLinecap="round" opacity=".42" />
-    <rect x={fat ? 8.8 : 9.4} y="9.8" width={fat ? 6.4 : 5.2} height="4.4" rx="1" fill={fat ? '#dcc5cf' : '#c6ccd6'} />
-    <path d={fat ? 'M9.6 11.6h4.8' : 'M10.2 11.6h3.6'} stroke="#fff" strokeWidth=".9" strokeLinecap="round" opacity=".7" />
-    <path d={fat ? 'M10.2 14.2h3.6l-.7 8.4a1.1 1.1 0 0 1-2.2 0Z' : 'M10.5 14.2h3l-.6 8.4a.9.9 0 0 1-1.8 0Z'} fill={fat ? '#85605b' : '#a98260'} />
-  </g>
-}
-
-export function MakeupToolIcon({ job }: { job: MakeupJob }) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><MakeupToolShapes job={job} /></svg>
 }

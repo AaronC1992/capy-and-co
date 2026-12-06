@@ -29,7 +29,7 @@ export interface Flap {
   strength: ArrayLike<number>
 }
 
-export const WIND_RANGE = 308
+export const WIND_RANGE = 280
 // The nozzle sits this far behind the fingertip, so the fingertip is well inside the stream.
 export const WIND_BACK = 50
 const CONE_BASE = 32
