@@ -1,11 +1,11 @@
 <p align="center">
-  <a href="https://aaronc1992.github.io/capy-and-co/">
+  <a href="https://aaronc1992.github.io/capy-and-co-hair-salon/">
     <img src="docs/play-now.svg" alt="Play now!" width="360" />
   </a>
 </p>
 
 <p align="center">
-  <a href="https://aaronc1992.github.io/capy-and-co/"><strong>https://aaronc1992.github.io/capy-and-co/</strong></a><br />
+  <a href="https://aaronc1992.github.io/capy-and-co-hair-salon/"><strong>https://aaronc1992.github.io/capy-and-co-hair-salon/</strong></a><br />
   Free in any modern browser on desktop, phone, or tablet. Play in your browser or install for offline play.
 </p>
 
@@ -50,7 +50,7 @@ The build produces a static `dist` directory with relative asset URLs (`base: '.
 
 ### Hosting on GitHub Pages
 
-The game is published at **https://aaronc1992.github.io/capy-and-co/**. `.github/workflows/deploy.yml` runs on every push to `main`: it installs with `npm ci`, runs `npm test` and `npm run build`, then publishes `dist` with the official GitHub Pages actions. A failing test stops the deployment, so the live game only updates from a passing build. You can also start it manually from the repository's **Actions** tab (**Run workflow**).
+The game is published at **https://aaronc1992.github.io/capy-and-co-hair-salon/**. `.github/workflows/deploy.yml` runs on every push to `main`: it installs with `npm ci`, runs `npm test` and `npm run build`, then publishes `dist` with the official GitHub Pages actions. A failing test stops the deployment, so the live game only updates from a passing build. You can also start it manually from the repository's **Actions** tab (**Run workflow**).
 
 Pages must be set to **Settings → Pages → Source: GitHub Actions**. Saved pictures and hairstyles live in each visitor's own browser storage, so nothing is shared between people or devices.
 
