@@ -9,7 +9,7 @@ The fantasy RPG/VR project was cancelled before implementation. The current deli
 - Three original capybaras and an illustrated salon.
 - Mouse, pen, and touch interaction using shared gameplay actions.
 - Local per-strand brushing: only hair under the finger bends, each strand flexes along its length from a fixed root, swings and trails like loose hair, and the full brushed shape is saved.
-- 65 fine, independent strands with nine tools: brush, gel comb, snip, grow, curl, soap, wash (a water sprayer), blow-dry, and color spray (eight colors, rainbow, and glitter, applied to the sections under the mist).
+- 65 fine, independent strands with nine tools: brush, gel comb, snip, grow, curl, soap, wash (a water sprayer), blow-dry, and color (eight colors, rainbow, and glitter, painted all over, on dipped tips, or as a fade).
 - A hairline that follows the head curve, with a color-matched scalp cover so brushing hair aside never shows a bald top.
 - A directional, flapping blow-dryer: it blows every strand in its stream the way the finger swipes, streams the hair out from the root, flaps it while the air is on it, dries it gradually, and keeps the swept shape.
 - A gel comb: the hair before the point the comb touches stays put, and everything from there to the tip is laid along the line the finger traces, side by side with its neighbors. The combed shape is saved.
@@ -17,11 +17,10 @@ The fantasy RPG/VR project was cancelled before implementation. The current deli
 - Hold-to-curl: the longer a finger stays on a lock, the curlier it gets, from a wave to tight ringlets in about two seconds.
 - Faster hold-to-grow (0.8 length per second, about 1.5 seconds from bare scalp to full length) and cutting to a bare scalp, which Grow can bring back.
 - Floor-length hair: keep holding Grow and the hair tips over at full height, falls past the shoulders, and lies along the floor about 3.75 seconds later, four times its full standing length. Snip cuts it wherever the scissors cross it.
-- Soap releases floating bubbles that pop when tapped. The separate lather follows styled hair, rinses locally, and appears in saved/exported pictures.
+- Thick persistent lather that follows styled hair, rinses locally, and appears in saved/exported pictures.
 - Continuous position-based scissors and localized hold-to-grow, including repeated edits within one undoable touch.
 - 28 outfits in the Dress up tab (saved per friend, shown in saved pictures, and undoable), plus 12 hats, 9 pairs of glasses, and 9 headbands that can be dragged anywhere on the capybara or dropped in the studio's trash can (or off the capybara) to take them off, and up to 12 clips in 12 kinds that can be tapped on anywhere, ride along on the hair, and are removed the same way; **Take it all off** removes every worn accessory in one undo step.
 - Fake eyelashes (6 styles) and makeup: 6 eyeshadows, 6 blushes, and 6 lipsticks that follow every face the capybara makes, with lashes that blink along.
-- A close-up nail studio for all four paws, with 18 polish colors, three brush sizes, individual nail zoom, layered freehand designs and spot removal. Four bracelets and four necklaces can be worn together or moved in Dress up. Nail designs and jewelry are saved with each friend and gallery photo.
 - A capybara that reacts to each tool (happy, surprised, giggling, squinting, breezy, and a shake after a soaking), and to being poked in the eye, booped on the nose or belly, or tickled under the arms, each with its own face, sound, and speech bubble.
 - A “Say capy!” photo booth: six backgrounds, five frames, four faces, and eight draggable stickers, saved with the picture.
 - Whole-head styling, gesture-level undo, undoable reset.
@@ -44,7 +43,7 @@ Executed during implementation:
 | Check | Result |
 | --- | --- |
 | TypeScript strict checking | Passed |
-| Vitest | 325 tests passed across 22 files; exit code 0 |
+| Vitest | 318 tests passed across 21 files; exit code 0 |
 | Vite production build | Passed |
 | Local server HTTP response | 200 |
 
@@ -430,7 +429,7 @@ These are browser checks, not certification of real iOS, Android, or Amazon tabl
 Use a current Chrome/Edge desktop browser, Android Chrome, and iPad/iPhone Safari. Check both portrait and landscape.
 
 - [ ] Open the network or hosted HTTPS URL.
-- [ ] All three friends, tools, spray cans, accessory, and photo booth controls are comfortably tappable.
+- [ ] All three friends, tools, colors, dye modes, accessory, and photo booth controls are comfortably tappable.
 - [ ] Drag across several locks; confirm one Undo reverses the full gesture.
 - [ ] With Brush, drag a fingertip through one small patch of hair; only the strands under your finger should bend, with the neighbors easing off gradually. Brush right, left, up, and down without lifting; the hair should stay where you leave it after release and reload.
 - [ ] With Comb, press on a strand partway along its length and drag a path: the hair before your finger should stay put, and the hair from your finger outward should follow the path you traced, side by side with its neighbors and without swinging. It should stay there after you lift and after a reload. A quick tap or a wobble should not move anything.
@@ -449,7 +448,7 @@ Use a current Chrome/Edge desktop browser, Android Chrome, and iPad/iPhone Safar
 - [ ] Lift a finger outside the character; the next gesture still works.
 - [ ] Scroll outside the character, rotate the device, and keep playing.
 - [ ] Open Dress up and tap through all 28 outfits: exactly one is highlighted at a time and the capybara wears it. Save a picture and download a PNG while wearing an outfit and confirm both show it. Undo steps back one outfit at a time, Reset returns the cozy cape, and each friend keeps her own outfit.
-- [ ] Spray the tips and roots in different colors, then add a rainbow streak and glitter to one section. Check that the middle stays untouched and Wash rinses each sprayed lock clean.
+- [ ] Paint a few locks with Dipped tips, Fade, Rainbow, and Glitter; they should look different from each other and from plain color, and Wash should rinse each one out.
 - [ ] Put on a hat, glasses, and a headband, and tap each again in the picker to take it off. Try the Angel halo with short hair, long hair, and a hat: it should float just above whichever is on top. Drag the hat, the glasses, and a headband to new spots on the capybara, try on a different hat (it should stay in the new spot), then drag one off the capybara to take it off. Tap clips onto the hair, the head, and the body; brush the clipped hair and check its clip moves with it. Drag a clip to a new spot, then drag one off the capybara. Reset, then undo.
 - [ ] Try each fake eyelash style, eyeshadow, blush, and lipstick, then poke an eye and the nose: the makeup should follow each face and the lashes should blink with the eyes. Wash the hair and check the makeup stays on.
 - [ ] With sound on, try every tool and listen for its own sound; holding a tool should hum, not buzz. Watch the capybara react to each tool.

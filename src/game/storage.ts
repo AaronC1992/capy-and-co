@@ -1,9 +1,8 @@
-import { CHARACTERS, createLooks, DEFAULT_OUTFIT, GLASSES, HAIR_BEND_LIMITS, HAIR_GROUP_COUNT, HATS, HEADBANDS, HEX_COLOR, isClip, MAKEUP, MAX_CLIPS, OUTFITS, STAGE, STRAND_COUNT, validSprayLayers, WEARABLES } from './model'
+import { CHARACTERS, createLooks, DEFAULT_OUTFIT, GLASSES, HAIR_BEND_LIMITS, HAIR_GROUP_COUNT, HATS, HEADBANDS, HEX_COLOR, isClip, MAKEUP, MAX_CLIPS, OUTFITS, STAGE, STRAND_COUNT, WEARABLES } from './model'
 import { isHairShape, MAX_LENGTH, MIN_LENGTH } from './hairLayout'
 import { isScene } from './photoBooth'
 import type { Scene } from './photoBooth'
 import type { CharacterId, Clip, Look, Looks, MakeupSlot, Outfit, Strand } from './model'
-import { freshNails, isNails } from './nails'
 
 export const STORAGE_KEY = 'capy-and-co:v1'
 export const MAX_PHOTOS = 12
@@ -26,8 +25,7 @@ const LEGACY_CLIPS: Partial<Record<LegacyAccessory, Clip>> = {
 type Wearables = Pick<Look, 'hat' | 'glasses' | 'headband' | 'clips' | 'placed'>
 type StoredWear = (Wearables & { accessory?: undefined }) | ({ accessory: LegacyAccessory } & Partial<Record<keyof Wearables, undefined>>)
 // Saves from before makeup have none on.
-type OptionalStyle = MakeupSlot | 'bracelet' | 'necklace' | 'nails'
-type StoredLook = Omit<Look, 'hair' | 'outfit' | keyof Wearables | OptionalStyle> & Partial<Pick<Look, OptionalStyle>> & { outfit?: Outfit; hair: StoredStrand[] } & StoredWear
+type StoredLook = Omit<Look, 'hair' | 'outfit' | keyof Wearables | MakeupSlot> & Partial<Pick<Look, MakeupSlot>> & { outfit?: Outfit; hair: StoredStrand[] } & StoredWear
 const MAKEUP_SLOTS = Object.keys(MAKEUP) as MakeupSlot[]
 type StoredGame = Omit<SavedGame, 'version' | 'looks' | 'photos'> & {
   version: 1 | 2 | 3
@@ -70,7 +68,7 @@ function isHexColor(value: unknown): boolean {
 function isPlaced(value: Record<string, unknown>): boolean {
   const placed = value.placed
   if (placed === undefined) return true
-  return isRecord(placed) && !Array.isArray(placed) && Object.entries(placed).every(([slot, spot]) => Object.hasOwn(WEARABLES, slot) && value[slot] !== undefined && value[slot] !== 'none'
+  return isRecord(placed) && !Array.isArray(placed) && Object.entries(placed).every(([slot, spot]) => Object.hasOwn(WEARABLES, slot) && value[slot] !== 'none'
     && isRecord(spot) && isBoundedNumber(spot.x, 0, STAGE.width) && isBoundedNumber(spot.y, 0, STAGE.height))
 }
 
@@ -89,11 +87,8 @@ function isMadeUp(value: Record<string, unknown>): boolean {
 
 export function isLook(value: unknown, legacy = false): value is StoredLook {
   if (!isRecord(value) || !isCharacter(value.character) || !isWorn(value) || !isMadeUp(value)) return false
-  if (value.nails !== undefined && !isNails(value.nails)) return false
-  if (value.bracelet !== undefined && !WEARABLES.bracelet.some(item => item === value.bracelet)) return false
-  if (value.necklace !== undefined && !WEARABLES.necklace.some(item => item === value.necklace)) return false
   if (value.outfit !== undefined && !OUTFITS.some((o) => o === value.outfit)) return false
-  return Array.isArray(value.hair) && (value.hair.length === STRAND_COUNT || (legacy && value.hair.length === HAIR_GROUP_COUNT)) && value.hair.every((strand: unknown, index: number) =>
+  return Array.isArray(value.hair) && (value.hair.length === STRAND_COUNT || (legacy && value.hair.length === HAIR_GROUP_COUNT)) && value.hair.every((strand: unknown) =>
     isRecord(strand)
     && typeof strand.length === 'number' && Number.isFinite(strand.length) && strand.length >= MIN_LENGTH && strand.length <= MAX_LENGTH
     && isHexColor(strand.color)
@@ -105,7 +100,6 @@ export function isLook(value: unknown, legacy = false): value is StoredLook {
     && (strand.shape === undefined || isHairShape(strand.shape))
     && isOptionalBoolean(strand.soapy)
     && (strand.tip === undefined || isHexColor(strand.tip))
-    && validSprayLayers(strand.spray, strand.glitterMask, strand.length, index)
     && isOptionalBoolean(strand.fade) && isOptionalBoolean(strand.rainbow) && isOptionalBoolean(strand.glitter),
   )
 }
@@ -152,9 +146,6 @@ function readLook(look: StoredLook): Look {
     character: look.character,
     outfit: look.outfit ?? DEFAULT_OUTFIT,
     ...readWearables(look),
-    nails: look.nails ?? freshNails(),
-    bracelet: look.bracelet ?? 'none',
-    necklace: look.necklace ?? 'none',
     lashes: look.lashes ?? 'none',
     eyeshadow: look.eyeshadow ?? 'none',
     blush: look.blush ?? 'none',
@@ -191,7 +182,7 @@ export function saveGame(storage: StoragePort, data: SavedGame): string | null {
 }
 
 export function addPhoto(photos: Photo[], look: Look, id: string, date: string, scene?: Scene): Photo[] {
-  const photo: Photo = { id, createdAt: date, look: { ...look, nails: [...look.nails], hair: look.hair.map((strand) => ({ ...strand })), clips: look.clips.map((clip) => ({ ...clip })) } }
+  const photo: Photo = { id, createdAt: date, look: { ...look, hair: look.hair.map((strand) => ({ ...strand })), clips: look.clips.map((clip) => ({ ...clip })) } }
   if (look.placed) photo.look.placed = copyPlaced(look.placed)
   if (scene) photo.scene = { ...scene, stickers: scene.stickers.map((sticker) => ({ ...sticker })) }
   return [photo, ...photos].slice(0, MAX_PHOTOS)

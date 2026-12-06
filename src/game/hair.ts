@@ -199,19 +199,6 @@ export function linePath(points: readonly Point[]): string {
   return points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
 }
 
-// Interpolate the displayed curve, including its loops, using the same root-to-tip coordinate for picking and drawing.
-export function pointOnLine(line: readonly Point[], fraction: number): Point {
-  const position = Math.max(0, Math.min(1, fraction)) * (line.length - 1)
-  const step = Math.floor(position)
-  const a = line[step], b = line[Math.min(step + 1, line.length - 1)]
-  return { x: a.x + (b.x - a.x) * (position - step), y: a.y + (b.y - a.y) * (position - step) }
-}
-
-export function sectionPath(line: readonly Point[], from: number, to: number): string {
-  const last = line.length - 1
-  return linePath([pointOnLine(line, from), ...line.slice(Math.floor(from * last) + 1, Math.ceil(to * last)), pointOnLine(line, to)])
-}
-
 // Curls need several drawn points for every point of the strand's own line to stay round.
 export const CURL_DENSITY = 3
 // Turning the wave into loops starts around half curl; golden-angle phases keep neighbouring strands out of step.

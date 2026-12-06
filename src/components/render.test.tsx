@@ -6,12 +6,12 @@ import App from '../App'
 import { Capybara } from './Capybara'
 import type { Mood } from './Capybara'
 import { DressUpPanel } from './DressUpPanel'
-import { BRACELET_LABELS, CLIP_LABELS, GLASSES_LABELS, HAT_LABELS, HEADBAND_LABELS, NECKLACE_LABELS, WearableIcon } from './Accessories'
+import { CLIP_LABELS, GLASSES_LABELS, HAT_LABELS, HEADBAND_LABELS, WearableIcon } from './Accessories'
 import { BLUSH_LABELS, BlushArt, EYESHADOW_LABELS, EyeshadowArt, LASH_LABELS, LashArt, LIPSTICK_LABELS, LipstickArt, MakeupIcon } from './Makeup'
 import type { Lid, LipShape } from './Makeup'
 import { OUTFIT_LABELS, OutfitIcon } from './Outfit'
 import { mixColor } from '../game/color'
-import { BLUSHES, BRACELETS, CHARACTERS, CLIP_KINDS, createLook, EYESHADOWS, GLASSES, HATS, HEADBANDS, LASHES, LIPSTICKS, MAKEUP, MAX_CLIPS, NECKLACES, OUTFITS, STRAND_COUNT } from '../game/model'
+import { BLUSHES, CHARACTERS, CLIP_KINDS, createLook, EYESHADOWS, GLASSES, HATS, HEADBANDS, LASHES, LIPSTICKS, MAKEUP, MAX_CLIPS, OUTFITS, STRAND_COUNT } from '../game/model'
 import type { CharacterId, Clip, Look, MakeupSlot, Outfit } from '../game/model'
 import { clipAt, hatBase, nextClipSpot, usualSpot } from '../game/accessories'
 import { strandPoints } from '../game/hair'
@@ -45,9 +45,8 @@ describe('application initialization and artwork', () => {
     expect(count(low, '<path')).toBeLessThan(count(high, '<path') * 0.5)
     expect(count(medium, '<path')).toBeLessThan(count(high, '<path'))
     expect(count(low, 'data-glitter=')).toBe(0)
-    expect(count(medium, 'data-glitter=')).toBeGreaterThan(0)
-    expect(count(medium, 'data-glitter=')).toBeLessThan(count(high, 'data-glitter='))
-    expect(count(high, 'data-glitter=')).toBeLessThan(STRAND_COUNT)
+    expect(count(medium, 'data-glitter=')).toBe(65)
+    expect(count(high, 'data-glitter=')).toBe(130)
     expect(count(low, 'data-water-drop=')).toBe(0)
     expect(JSON.stringify(look)).toBe(original)
   })
@@ -69,7 +68,6 @@ describe('application initialization and artwork', () => {
       expect(html).not.toContain(extra)
     }
     expect(html).not.toContain('<footer')
-    expect(html).not.toContain('class="studio-tip"')
     const help = html.indexOf('aria-label="How to play"')
     expect(help).toBeGreaterThan(0)
     expect(help).toBeLessThan(html.indexOf('</header>'))
@@ -178,12 +176,12 @@ describe('application initialization and artwork', () => {
     expect(strand(html, 1)).toContain('stop-color="#f0d878"')
     expect(strand(html, 2)).toContain('stop-color="#9fcb8b"')
     expect((strand(html, 3).match(/stop-color=/g) ?? []).length).toBe(6)
+    expect((html.match(/data-glitter=/g) ?? []).length).toBe(2)
     expect((html.match(/data-glitter-dust=/g) ?? []).length).toBe(1)
     expect(strand(html, 3)).toContain('data-glitter')
     // The twinkle animates the sparkle's transform, which would throw away a position set on the sparkle itself.
-    const glittered = renderToStaticMarkup(<Capybara look={{ ...look, hair: look.hair.map((s) => ({ ...s, glitter: true })) }} />)
-    expect(glittered.match(/<[^>]*class="glitter"[^>]*>/g)!.filter((sparkle) => sparkle.includes('transform='))).toEqual([])
-    expect(glittered).toMatch(/<g transform="translate\([\d.]+ [\d.]+\)"><path data-glitter="\d+" class="glitter"/)
+    expect(html.match(/<[^>]*class="glitter"[^>]*>/g)!.filter((sparkle) => sparkle.includes('transform='))).toEqual([])
+    expect(html).toMatch(/<g transform="translate\([\d.]+ [\d.]+\)"><path data-glitter="3" class="glitter"/)
     expect(strand(html, 4)).not.toContain('url(#')
   })
   it('draws curly hair as a longer, winding stroke than straight hair, with no extra strokes to paint', () => {
@@ -339,10 +337,9 @@ describe('dress-up outfits', () => {
     const look = { ...createLook('mochi'), outfit: 'wizard' as const, hat: 'party' as const, headband: 'bunny' as const, lashes: 'curly' as const, lipstick: 'gloss' as const }
     const html = renderToStaticMarkup(<DressUpPanel look={look} name="Mochi" clip="daisy" onClip={() => {}} onWear={() => {}} dispatch={() => {}} />)
     const tiles = [...html.matchAll(/aria-pressed="(true|false)"[^>]*>[\s\S]*?<span class="tool-label">([^<]+)<\/span>/g)].map(([, pressed, label]) => [label, pressed === 'true'] as const)
-    const wearables = [...BRACELETS, ...NECKLACES, ...HATS, ...GLASSES, ...HEADBANDS, ...LASHES, ...EYESHADOWS, ...BLUSHES, ...LIPSTICKS].filter((item) => item !== 'none')
+    const wearables = [...HATS, ...GLASSES, ...HEADBANDS, ...LASHES, ...EYESHADOWS, ...BLUSHES, ...LIPSTICKS].filter((item) => item !== 'none')
     expect(tiles.map(([label]) => label)).toEqual([
       ...CLIP_KINDS.map((kind) => CLIP_LABELS[kind]),
-      ...BRACELETS.slice(1).map(item => BRACELET_LABELS[item]), ...NECKLACES.slice(1).map(item => NECKLACE_LABELS[item]),
       ...HATS.slice(1).map((hat) => HAT_LABELS[hat]), ...GLASSES.slice(1).map((glasses) => GLASSES_LABELS[glasses]), ...HEADBANDS.slice(1).map((headband) => HEADBAND_LABELS[headband]),
       ...LASHES.slice(1).map((lashes) => LASH_LABELS[lashes]), ...EYESHADOWS.slice(1).map((shadow) => EYESHADOW_LABELS[shadow]),
       ...BLUSHES.slice(1).map((blush) => BLUSH_LABELS[blush]), ...LIPSTICKS.slice(1).map((lipstick) => LIPSTICK_LABELS[lipstick]),
@@ -353,8 +350,6 @@ describe('dress-up outfits', () => {
     expect(html).toContain('aria-label="Fake eyelashes"')
     expect(html).toContain('>Makeup</h3>')
     const icons = [...CLIP_KINDS.map((kind) => renderToStaticMarkup(<WearableIcon slot="clip" item={kind} />)),
-      ...BRACELETS.slice(1).map(item => renderToStaticMarkup(<WearableIcon slot="bracelet" item={item} />)),
-      ...NECKLACES.slice(1).map(item => renderToStaticMarkup(<WearableIcon slot="necklace" item={item} />)),
       ...HATS.slice(1).map((hat) => renderToStaticMarkup(<WearableIcon slot="hat" item={hat} />)),
       ...GLASSES.slice(1).map((glasses) => renderToStaticMarkup(<WearableIcon slot="glasses" item={glasses} />)),
       ...HEADBANDS.slice(1).map((headband) => renderToStaticMarkup(<WearableIcon slot="headband" item={headband} />)),
@@ -371,8 +366,6 @@ describe('dress-up outfits', () => {
     expect(onClip.mock.calls.map(([kind]) => kind)).toEqual([...CLIP_KINDS])
     expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
       ...CLIP_KINDS.map((kind) => ({ type: 'clips', clips: [clipAt(look, kind, nextClipSpot(look))] })),
-      ...BRACELETS.slice(1).map(item => ({ type: 'wear', slot: 'bracelet', item })),
-      ...NECKLACES.slice(1).map(item => ({ type: 'wear', slot: 'necklace', item })),
       ...HATS.slice(1).map((item) => ({ type: 'wear', slot: 'hat', item: item === 'crown' ? 'none' : item })),
       ...GLASSES.slice(1).map((item) => ({ type: 'wear', slot: 'glasses', item })),
       ...HEADBANDS.slice(1).map((item) => ({ type: 'wear', slot: 'headband', item })),

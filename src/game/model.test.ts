@@ -3,8 +3,6 @@ import { createLooks, DEFAULT_OUTFIT, GLITTER, HAIR_GROUP_COUNT, MAX_CLIPS, OUTF
 import type { Clip, DyeMode, Outfit, SalonAction, SalonState, Tool } from './model'
 import { hitHair, hitHairStroke, strandPoints } from './hair'
 import { HAIR_SHAPE_LIMIT, isBald, MAX_LENGTH, MIN_LENGTH } from './hairLayout'
-import { brushNail } from './nails'
-import type { NailFinish, Polish } from './nails'
 
 const initial = (): SalonState => ({ active: 'mochi', looks: createLooks(), history: [] })
 const style = (tool: Tool, strands = [3], checkpoint = true): SalonAction => ({
@@ -12,49 +10,6 @@ const style = (tool: Tool, strands = [3], checkpoint = true): SalonAction => ({
 })
 
 describe('salon gameplay', () => {
-  it('layers strokes on the same nail, erases locally, and keeps one undo per gesture', () => {
-    const before = initial()
-    const change = (state: SalonState, finish: NailFinish, checkpoint: boolean) => salonReducer(state, {
-      type: 'polish', nails: state.looks.mochi.nails.map((old, i) => i === 1 ? finish : old), checkpoint,
-    })
-    const dab = (base: NailFinish, x: number, y: number, color: Polish | null, radius = 1) => brushNail(base, { x, y }, { x, y }, radius, color)
-    const a = { x: -8, y: -7 }, b = { x: 8, y: -7 }
-    const pink = brushNail(null, a, b, 3, 'Peony')
-    const first = change(before, dab(null, a.x, a.y, 'Peony', 3), true)
-    const stroke = change(first, pink, false)
-    const dotted = dab(pink, 0, 6, 'Lagoon', 3)
-    const both = change(stroke, dotted, true)
-    expect(dab(dotted, 0, -7, 'Peony')).toBe(dotted)
-    expect(dab(dotted, 0, 6, 'Lagoon')).toBe(dotted)
-    expect(dab(dotted, 0, 14, null)).toBe(dotted)
-    const erased = dab(dotted, 0, -7, null, 2)
-    expect(erased).not.toEqual(dotted)
-    expect(dab(erased, -7, -7, 'Peony')).toBe(erased)
-    expect(dab(erased, 0, 6, 'Lagoon')).toBe(erased)
-    expect(both.looks.mochi.nails.filter(Boolean)).toHaveLength(1)
-    expect(both.looks.biscuit).toBe(before.looks.biscuit)
-    expect(salonReducer(both, { type: 'undo' })).toEqual(stroke)
-    expect(salonReducer(stroke, { type: 'undo' })).toEqual(before)
-  })
-  it('clips fast swipes at the nail edge and keeps an older solid base outside the brush', () => {
-    const left = { x: -40, y: 1 }, mid = { x: 0, y: 1 }, right = { x: 40, y: 1 }
-    const stripe = brushNail('Rose', left, right, 2, 'Mint')
-    expect(stripe).toEqual(brushNail(brushNail('Rose', left, mid, 2, 'Mint'), mid, right, 2, 'Mint'))
-    expect(brushNail(stripe, mid, mid, 1, 'Mint')).toBe(stripe)
-    const untouched = { x: 0, y: 10 }
-    expect(brushNail(stripe, untouched, untouched, 1, 'Rose')).toBe(stripe)
-    const corner = { x: -16, y: -18 }
-    expect(brushNail(null, corner, corner, 2, 'Cherry')).toBeNull()
-  })
-  it('takes off jewelry together with other accessories but keeps the manicure', () => {
-    const state = initial()
-    const painted = salonReducer(state, { type: 'polish', nails: state.looks.mochi.nails.map((_, i) => i === 0 ? 'Cherry' : null), checkpoint: true })
-    const bracelet = salonReducer(painted, { type: 'wear', slot: 'bracelet', item: 'candy' })
-    const worn = salonReducer(bracelet, { type: 'wear', slot: 'necklace', item: 'crystal' })
-    const cleared = salonReducer(worn, { type: 'undress' })
-    expect(cleared.looks.mochi).toEqual(painted.looks.mochi)
-    expect(salonReducer(cleared, { type: 'undo' }).looks.mochi).toMatchObject({ bracelet: 'candy', necklace: 'crystal' })
-  })
   it('makes each fine strand independently editable, including strands beside the original anchors', () => {
     const state = initial()
     const index = 5 + HAIR_GROUP_COUNT * 4

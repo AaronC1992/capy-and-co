@@ -10,7 +10,6 @@ import type { HairAirEdit, Look } from './model'
 export interface SprayJet {
   nozzle: Point
   target: Point
-  paint?: string
 }
 
 // The mist lands in a patch this wide, full strength in the middle and fading toward the edge.
@@ -19,17 +18,6 @@ const CORE = 0.35
 // Where the bottle floats, relative to the fingertip, and how close to the picture's edge it may go.
 const NOZZLE_OFFSET: Point = { x: -44, y: -58 }
 const BOUNDS = { minX: 28, maxX: 472, minY: 44, maxY: 496 }
-
-export function sprayJetAt(point: Point, paint?: string): SprayJet {
-  return {
-    nozzle: {
-      x: Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, point.x + NOZZLE_OFFSET.x)),
-      y: Math.max(BOUNDS.minY, Math.min(BOUNDS.maxY, point.y + NOZZLE_OFFSET.y)),
-    },
-    target: { x: point.x, y: point.y },
-    paint,
-  }
-}
 // Full-strength mist soaks a point in about half a second, and a point the mist reaches for the first time
 // gets a first splash straight away so even a quick swipe leaves hair visibly wet.
 const WET_RATE = 1.8
@@ -104,7 +92,13 @@ export class HairSprayer {
 
   // Where the bottle is and what it is aimed at, for drawing the mist.
   jet(): SprayJet {
-    return sprayJetAt(this.finger)
+    return {
+      nozzle: {
+        x: Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, this.finger.x + NOZZLE_OFFSET.x)),
+        y: Math.max(BOUNDS.minY, Math.min(BOUNDS.maxY, this.finger.y + NOZZLE_OFFSET.y)),
+      },
+      target: { x: this.finger.x, y: this.finger.y },
+    }
   }
 
   private sense() {

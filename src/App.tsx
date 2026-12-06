@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useDeferredValue, useEffect, useReducer, useRef, useState } from 'react'
 import { CHARACTERS, salonReducer } from './game/model'
-import type { ClipKind, Look, Tool } from './game/model'
+import type { ClipKind, DyeMode, Look, Tool } from './game/model'
 import { addPhoto, loadGame, saveGame } from './game/storage'
 import type { StoragePort } from './game/storage'
 import { SalonAudio } from './game/audio'
@@ -8,8 +8,6 @@ import type { Sound } from './game/audio'
 import { freshScene } from './game/photoBooth'
 import { Capybara } from './components/Capybara'
 import { Icon } from './components/Icon'
-import { NailStudio } from './components/NailStudio'
-import type { Polish } from './game/nails'
 import { Studio } from './components/Studio'
 import { Toolbox } from './components/Toolbox'
 import type { Tab } from './components/Toolbox'
@@ -42,17 +40,19 @@ export default function App() {
   const [sound, setSound] = useState(initial.data.sound)
   const [tool, setTool] = useState<Tool>('brush')
   const [color, setColor] = useState<string>('#b5a0d8')
+  const [dye, setDye] = useState<DyeMode>('whole')
   const [tab, setTab] = useState<Tab>('Style')
-  const [polish, setPolish] = useState<Polish | null>('Peony')
   const [clip, setClip] = useState<ClipKind>('bow')
   const [modal, setModal] = useState<keyof typeof MODAL_TITLES | null>(null)
   // The booth remembers its background, frame and stickers for the next picture.
   const [scene, setScene] = useState(freshScene)
   const [storageError, setStorageError] = useState(initial.error)
   const [audioError, setAudioError] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
   const [audio] = useState(() => new SalonAudio())
   const look = state.looks[state.active]
   const friend = CHARACTERS.find((item) => item.id === state.active)!
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const save = useRef({ version: 3 as const, active: state.active, looks: state.looks, photos, sound })
 
   useEffect(() => {
@@ -75,6 +75,7 @@ export default function App() {
     return () => {
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', hidden)
+      if (noticeTimer.current) clearTimeout(noticeTimer.current)
       void audio.dispose().catch((error: unknown) => console.warn('Could not close salon audio:', error))
     }
   }, [audio])
@@ -95,9 +96,16 @@ export default function App() {
     setSound(!sound)
   }
 
+  function notify(message: string) {
+    setNotice(message)
+    if (noticeTimer.current) clearTimeout(noticeTimer.current)
+    noticeTimer.current = setTimeout(() => setNotice(''), 3500)
+  }
+
   function takePhoto() {
     setPhotos((previous) => addPhoto(previous, look, `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`, new Date().toISOString(), scene))
     setModal('gallery')
+    notify('Picture added to your gallery!')
   }
 
   return <div className="game" data-graphics={graphics.quality} data-low-power={graphics.fps === 30}>
@@ -122,12 +130,12 @@ export default function App() {
               <span className="friend-check">{state.active === friend.id && <Icon name="check" size={12} />}</span>
             </button>)}
           </div>
-          {tab === 'Nails' ? <NailStudio key={look.character} look={look} color={polish} canUndo={state.history.length > 0} dispatch={dispatch} onPaint={() => playSound('pop')} />
-            : <Studio look={look} tool={tool} color={color} decorating={tab === 'Dress up'} clip={clip} dispatch={dispatch} onStyle={playSound} canUndo={state.history.length > 0} graphics={graphics.quality} fps={graphics.fps} active={visible && modal === null} />}
+          <Studio look={look} tool={tool} color={color} dye={dye} decorating={tab === 'Dress up'} clip={clip} dispatch={dispatch} onStyle={playSound} canUndo={state.history.length > 0} graphics={graphics.quality} fps={graphics.fps} active={visible && modal === null} />
         </div>
-        <Toolbox tab={tab} onTab={setTab} tool={tool} onTool={setTool} color={color} onColor={setColor} polish={polish} onPolish={setPolish} look={look} name={friend.name} clip={clip} onClip={setClip} onWear={() => playSound('pop')} dispatch={dispatch} onPhoto={() => setModal('booth')} />
+        <Toolbox tab={tab} onTab={setTab} tool={tool} onTool={setTool} color={color} onColor={setColor} dye={dye} onDye={setDye} look={look} name={friend.name} clip={clip} onClip={setClip} onWear={() => playSound('pop')} dispatch={dispatch} onPhoto={() => setModal('booth')} />
       </div>
     </main>
+    {notice && <div className="toast" role="status"><Icon name="check" size={18} />{notice}</div>}
     {modal && <Modal title={MODAL_TITLES[modal]} onClose={() => setModal(null)}><Suspense fallback={<p className="gallery-note" role="status">Opening your salon...</p>}>
       {modal === 'gallery' ? <Gallery photos={photos} onRemove={(id) => setPhotos((previous) => previous.filter((photo) => photo.id !== id))} onClose={() => setModal(null)} />
         : modal === 'booth' ? <PhotoBooth look={look} name={friend.name} scene={scene} onScene={setScene} onSound={playSound} onSnap={takePhoto} />
@@ -135,9 +143,8 @@ export default function App() {
         : <div className="help-content">
           <div className="help-step"><span>1</span><div><h3>Meet your new bestie.</h3><p>Choose Mochi, Biscuit, or Cocoa. Each friend keeps their own look.</p></div></div>
           <div className="help-step"><span>2</span><div><h3>A little snip. A little magic.</h3><p>Pick a tool, then use a finger, mouse, or pen. Keep dragging with Brush: hair stays where you leave it. Trace a line with the gel Comb and the hair lies along it. Drag Snip to cut that spot, all the way down to a bald patch if you like, or hold Grow to make an area longer or bring bare scalp back. Keep holding Grow and the hair grows all the way down to the floor! Hold Curl on the hair: the longer you hold, the curlier it gets. “Do all the hair” styles it all at once.</p></div></div>
-          <div className="help-step"><span>3</span><div><h3>Make it their own.</h3><p>Rub Soap on the hair, then tap the floating bubbles to pop them! The lather stays until you rinse it off. Wash is a water sprayer: hold it on the hair and watch it get soaked, rinse clean and hang straight down. Hold and swipe with Blow-dry to whoosh the hair around. It flaps the way the air blows, dries the hair, and stays blown into a new shape! Pick a color spray, then tap or drag over just the hair you want to color. Try a rainbow streak or mist glitter over your colors. In Dress up, choose an outfit, a hat, glasses and a headband, then tap anywhere on your friend to add clips. Drag a clip, hat, glasses or headband to move it, or drop it in the trash can to take it off. Use <strong>Take it all off</strong> to start fresh. Add fake eyelashes, eyeshadow, blush and lipstick for a glam look. Poke an eye, boop the nose or the belly, or tickle an armpit to see what happens! Undo a change any time.</p></div></div>
-          <div className="help-step"><span>4</span><div><h3>Polish their paws.</h3><p>Open Nails and pick a polish. Tap for a dot or drag for a stripe, then switch colors to draw on the same nail. Choose a fine brush and zoom in for details. Polish remover erases only where you brush. In Dress up, finish the look with a bracelet and necklace. Tap a worn piece again to take it off.</p></div></div>
-          <div className="help-step"><span>5</span><div><h3>Say capy!</h3><p>“Picture perfect!” opens the photo booth. Pick a background, a frame and a face, tap the picture to add stickers, then Snap! Your picture goes to My gallery, where you can download it to keep or print.</p></div></div>
+          <div className="help-step"><span>3</span><div><h3>Make it their own.</h3><p>Soap adds bubbles that stay until you Wash them off. Wash is a water sprayer: hold it on the hair and watch it get soaked, rinse clean and hang straight down. Hold and swipe with Blow-dry to whoosh the hair around. It flaps the way the air blows, dries the hair, and stays blown into a new shape! Paint with Color: whole locks, dipped tips or a fade, or go rainbow or glitter. In Dress up, choose an outfit, a hat, glasses and a headband, then tap anywhere on your friend to add clips. Drag a clip, hat, glasses or headband to move it, or drop it in the trash can to take it off. Use <strong>Take it all off</strong> to start fresh. Add fake eyelashes, eyeshadow, blush and lipstick for a glam look. Poke an eye, boop the nose or the belly, or tickle an armpit to see what happens! Undo a change any time.</p></div></div>
+          <div className="help-step"><span>4</span><div><h3>Say capy!</h3><p>“Picture perfect!” opens the photo booth. Pick a background, a frame and a face, tap the picture to add stickers, then Snap! Your picture goes to My gallery, where you can download it to keep or print.</p></div></div>
           <div className="parent-note"><h3>A note for grown-ups</h3><p>No ads, accounts, purchases, or tracking. Looks stay on this device and browser, not in the cloud. Clearing browser data clears the gallery. Download favorites first. Sound is optional.</p><p>Keyboard: Tab to controls, Enter or Space to use them. On the capybara, Enter styles all hair. Arrow keys switch tool tabs. Escape closes this window.</p></div>
           <button className="primary-button" onClick={() => setModal(null)}>Let's play <Icon name="arrow" size={19} /></button>
         </div>}
