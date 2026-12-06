@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, PointerEvent } from 'react'
-import type { ClipKind, DyeMode, HairAirEdit, HairCurlEdit, HairLengthEdit, Look, SalonAction, Tool, WearSlot } from '../game/model'
-import { applyHairAir, applyHairCurl, applyHairLengths, CHARACTERS, isDressed, MAX_CLIPS, STAGE, STRAND_COUNT } from '../game/model'
+import type { ClipKind, DyeMode, HairAirEdit, HairCrimpEdit, HairCurlEdit, HairLengthEdit, Look, SalonAction, Tool, WearSlot } from '../game/model'
+import { applyHairAir, applyHairCrimp, applyHairCurl, applyHairLengths, CHARACTERS, isDressed, MAX_CLIPS, STAGE, STRAND_COUNT } from '../game/model'
 import { canWearAt, clipAt, clipPosition, clipUnder, isWearable, nextClipSpot, wornSpot, wornUnder } from '../game/accessories'
 import { hitHairStroke, strandPoints } from '../game/hair'
 import type { Point } from '../game/hair'
@@ -16,7 +16,7 @@ import { useHairMotion } from './useHairMotion'
 import { cutHairStroke, HairGrowth } from '../game/hairEditing'
 import { HairBlower } from '../game/hairBlower'
 import { HairComb } from '../game/hairComb'
-import { HairCurler } from '../game/hairCurl'
+import { HairCrimper, HairCurler } from '../game/hairCurl'
 import { HairSprayer } from '../game/hairSprayer'
 import type { SprayJet } from '../game/hairSprayer'
 import { soakedOffsets } from '../game/hairDroop'
@@ -51,6 +51,7 @@ export const TOOL_HINTS: Record<Tool, string> = {
   snip: 'Drag to cut right where your finger goes. Cut down to the scalp to go bald!',
   grow: 'Hold to grow! Slide to another patch of hair, even bare scalp.',
   curl: 'Hold your finger on the hair. The longer you hold, the curlier it gets!',
+  crimp: 'Hold the crimper on the hair. The longer you hold, the zigzaggier it gets!',
   soap: 'Rub on fluffy soap! Bubbles stay until you wash.',
   wash: 'Hold and swipe to spray! Wet hair rinses clean and hangs straight down.',
   blower: 'Hold and swipe! The air blows the hair around and makes it flap.',
@@ -64,6 +65,7 @@ const TOOL_MOODS: Record<Tool, Mood> = {
   snip: 'surprised',
   grow: 'happy',
   curl: 'happy',
+  crimp: 'happy',
   soap: 'giggle',
   wash: 'squint',
   blower: 'breeze',
@@ -78,6 +80,7 @@ interface HairGesture {
   look: Look
   growth: HairGrowth | null
   curler: HairCurler | null
+  crimper: HairCrimper | null
   blower: HairBlower | null
   comb: HairComb | null
   sprayer: HairSprayer | null
@@ -139,6 +142,7 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
     const current = gesture.current
     current?.growth?.stop()
     current?.curler?.stop()
+    current?.crimper?.stop()
     current?.blower?.stop()
     current?.sprayer?.stop()
     gesture.current = null
@@ -250,6 +254,14 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
     markEdited(current, edits.map(({ index }) => index))
   }
 
+  function changeCrimps(current: HairGesture, edits: HairCrimpEdit[]) {
+    const next = applyHairCrimp(current.look, edits)
+    if (next === current.look) return
+    dispatch({ type: 'crimp', edits, checkpoint: !current.started })
+    current.look = next
+    markEdited(current, edits.map(({ index }) => index))
+  }
+
   function changeAir(current: HairGesture, edits: HairAirEdit[]) {
     const next = applyHairAir(current.look, edits)
     if (next === current.look) return
@@ -315,6 +327,10 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
       changeCurls(current, current.curler.hold(current.look, now))
       return current.curler.canCurl(current.look)
     }
+    if (current.crimper && tool === 'crimp') {
+      changeCrimps(current, current.crimper.hold(current.look, now))
+      return current.crimper.canCurl(current.look)
+    }
     if (current.blower && tool === 'blower') {
       changeAir(current, current.blower.hold(current.look, now))
       blowHair(current, current.blower)
@@ -344,6 +360,12 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
     }
     if (current.curler) {
       changeCurls(current, current.curler.move(current.look, point, performance.now()))
+      current.last = point
+      animate()
+      return
+    }
+    if (current.crimper) {
+      changeCrimps(current, current.crimper.move(current.look, point, performance.now()))
       current.last = point
       animate()
       return
@@ -501,6 +523,7 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
       look,
       growth: tool === 'grow' ? new HairGrowth(look, point, performance.now()) : null,
       curler: tool === 'curl' ? new HairCurler(look, point, performance.now()) : null,
+      crimper: tool === 'crimp' ? new HairCrimper(look, point, performance.now()) : null,
       blower: tool === 'blower' ? new HairBlower(look, point, performance.now(), matchMedia('(prefers-reduced-motion: reduce)').matches) : null,
       comb: tool === 'comb' ? new HairComb(point) : null,
       sprayer: tool === 'wash' ? new HairSprayer(look, point, performance.now()) : null,
@@ -520,6 +543,7 @@ export function Studio({ look, tool, color, dye, decorating, clip, dispatch, onS
     const soaked = current.sprayer?.poses(true) ?? []
     current.growth?.stop()
     current.curler?.stop()
+    current.crimper?.stop()
     current.blower?.stop()
     current.sprayer?.stop()
     gesture.current = null

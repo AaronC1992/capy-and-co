@@ -1,10 +1,11 @@
 import type { Dispatch } from 'react'
-import { BLUSHES, CLIP_KINDS, EYESHADOWS, GLASSES, HATS, HEADBANDS, LASHES, LIPSTICKS, MAX_CLIPS, OUTFITS } from '../game/model'
+import { BLUSHES, CLIP_KINDS, EYESHADOWS, GLASSES, HATS, HEADBANDS, LASHES, LIPSTICKS, MAX_CLIPS, OUTFITS, SHOES } from '../game/model'
 import type { ClipKind, Look, MakeupSlot, SalonAction, WearSlot } from '../game/model'
 import { clipAt, nextClipSpot } from '../game/accessories'
 import { CLIP_LABELS, GLASSES_LABELS, HAT_LABELS, HEADBAND_LABELS, WearableIcon } from './Accessories'
 import { BLUSH_LABELS, EYESHADOW_LABELS, LASH_LABELS, LIPSTICK_LABELS, MakeupIcon } from './Makeup'
 import { OUTFIT_LABELS, OutfitIcon } from './Outfit'
+import { SHOE_LABELS, ShoeIcon } from './Shoes'
 
 interface Section<Slot> { slot: Slot; title: string; items: readonly string[]; labels: Record<string, string> }
 
@@ -38,7 +39,7 @@ export function DressUpPanel({ look, name, clip, onClip, onWear, dispatch }: Pro
     dispatch({ type: 'clips', clips: [...look.clips, clipAt(look, kind, nextClipSpot(look))] })
     onWear()
   }
-  function wear(slot: WearSlot | MakeupSlot, item: string) {
+  function wear(slot: WearSlot | MakeupSlot | 'shoes', item: string) {
     dispatch({ type: 'wear', slot, item: look[slot] === item ? 'none' : item })
     onWear()
   }
@@ -75,5 +76,14 @@ export function DressUpPanel({ look, name, clip, onClip, onWear, dispatch }: Pro
         <OutfitIcon outfit={item} /><span className="tool-label">{OUTFIT_LABELS[item]}</span>
       </button>,
     )}</div>
+    <section aria-label="Shoes">
+      <h3 className="accessory-heading">Shoes</h3>
+      <div className="wear-grid">{SHOES.filter((pair) => pair !== 'none').map((pair) => {
+        const worn = look.shoes === pair
+        return <button key={pair} className={`tool-button ${worn ? 'selected' : ''}`} aria-pressed={worn} title={worn ? 'Tap again to go barefoot' : undefined} onClick={() => wear('shoes', pair)}>
+          <ShoeIcon pair={pair} /><span className="tool-label">{SHOE_LABELS[pair]}</span>
+        </button>
+      })}</div>
+    </section>
   </div>
 }

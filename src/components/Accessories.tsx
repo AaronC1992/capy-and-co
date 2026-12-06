@@ -19,6 +19,7 @@ export const HEADBAND_LABELS: Record<Headband, string> = {
 export const CLIP_LABELS: Record<ClipKind, string> = {
   bow: 'Bow', daisy: 'Daisy', star: 'Star', cherries: 'Cherries', heart: 'Heart', butterfly: 'Butterfly',
   moon: 'Moon', rainbow: 'Rainbow', strawberry: 'Strawberry', shell: 'Seashell', snowflake: 'Snowflake', ladybug: 'Ladybug',
+  scrunchie: 'Scrunchie', bobble: 'Bobble', ribbon: 'Ribbon tie', claw: 'Claw clip',
 }
 
 const HEART = 'M0 18C-30-2-22-30 0-12 22-30 30-2 0 18Z'
@@ -277,6 +278,30 @@ function ClipArt({ kind }: { kind: ClipKind }) {
       <circle cy="2" r="20" fill="#e45b5b" />
       <path d="M0-18V22" fill="none" />
       <g fill="#3f3540" stroke="none"><circle cx="-10" cy="-4" r="4" /><circle cx="10" cy="-4" r="4" /><circle cx="-9" cy="11" r="3.5" /><circle cx="9" cy="11" r="3.5" /></g>
+    </g>
+    // Hair ties: a gathered-fabric scrunchie ring, a bobble with two beads, a ribbon tied in a bow, and a claw clip.
+    case 'scrunchie': return <g stroke="#a86b7e" strokeWidth="2" strokeLinejoin="round">
+      <ellipse rx="22" ry="12" fill="none" stroke="#d98aa4" strokeWidth="11" />
+      <ellipse rx="22" ry="12" fill="none" strokeWidth="1.6" strokeOpacity=".6" />
+      <ellipse rx="11" ry="5" fill="none" strokeWidth="1.6" strokeOpacity=".6" />
+      {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((angle) => <path key={angle} d="M0-9.5q2 3 0 6" fill="none" stroke="#f3c2d1" strokeWidth="1.8" strokeLinecap="round" transform={`rotate(${angle}) scale(1.6 1)`} />)}
+    </g>
+    case 'bobble': return <g stroke="#5a6a8a" strokeWidth="2.2">
+      <path d="M-12 0q12-8 24 0" fill="none" stroke="#8ea0c6" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="-14" cy="2" r="11" fill="#8fc8e6" /><circle cx="14" cy="2" r="11" fill="#f2a6b6" />
+      <path d="M-19-3q3-4 7-4M9-3q3-4 7-4" fill="none" stroke="#fff" strokeOpacity=".8" strokeLinecap="round" />
+    </g>
+    case 'ribbon': return <g stroke="#b7657c" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M0 0C-12-16-34-14-30 0-34 14-12 16 0 0Z" fill="#ef9cb3" /><path d="M0 0C12-16 34-14 30 0 34 14 12 16 0 0Z" fill="#ef9cb3" />
+      <path d="M-4 4-16 30l10-4 6 6ZM4 4l12 26-10-4-6 6Z" fill="#e58aa3" />
+      <path d="M-24-2q6 2 12 2M24-2q-6 2-12 2" fill="none" stroke="#fff" strokeOpacity=".6" />
+      <circle r="5.5" fill="#d9718f" />
+    </g>
+    case 'claw': return <g stroke="#5f7d6b" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M-24-4q0-14 24-14t24 14l-4 8H-20Z" fill="#9fc7a8" />
+      <path d="M-18 4v10l4 6M-6 4v12l3 6M6 4v12l-3 6M18 4v10l-4 6" fill="none" />
+      <path d="M-8-12q8-3 16 0" fill="none" stroke="#fff" strokeOpacity=".7" />
+      <rect x="-8" y="-20" width="16" height="8" rx="3" fill="#7fa98b" />
     </g>
   }
 }

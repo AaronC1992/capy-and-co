@@ -3,10 +3,65 @@ import { createLooks, DEFAULT_OUTFIT, GLITTER, HAIR_GROUP_COUNT, MAX_CLIPS, OUTF
 import type { Clip, DyeMode, Outfit, SalonAction, SalonState, Tool } from './model'
 import { hitHair, hitHairStroke, strandPoints } from './hair'
 import { HAIR_SHAPE_LIMIT, isBald, MAX_LENGTH, MIN_LENGTH } from './hairLayout'
+import { brushNail, NAIL_COUNT } from './nails'
+import type { NailFinish, Polish } from './nails'
 
 const initial = (): SalonState => ({ active: 'mochi', looks: createLooks(), history: [] })
 const style = (tool: Tool, strands = [3], checkpoint = true): SalonAction => ({
   type: 'style', tool, strands, checkpoint, color: '#abcdef', direction: -1,
+})
+
+describe('the polish bar and the shoe shelf', () => {
+  it('starts every friend barefoot with bare nails, and changes shoes independently of the outfit and accessories with one undo per pair', () => {
+    const state = initial()
+    for (const look of Object.values(state.looks)) {
+      expect(look.shoes).toBe('none')
+      expect(look.nails).toEqual(Array(NAIL_COUNT).fill(null))
+    }
+    const hat = salonReducer(state, { type: 'wear', slot: 'hat', item: 'crown' })
+    const boots = salonReducer(hat, { type: 'wear', slot: 'shoes', item: 'rain-boots' })
+    const sandals = salonReducer(boots, { type: 'wear', slot: 'shoes', item: 'sea-sandals' })
+    expect(sandals.looks.mochi).toEqual({ ...hat.looks.mochi, shoes: 'sea-sandals' })
+    expect(sandals.looks.cocoa.shoes).toBe('none')
+    expect(salonReducer(sandals, { type: 'undo' }).looks.mochi.shoes).toBe('rain-boots')
+    expect(salonReducer(sandals, { type: 'wear', slot: 'shoes', item: 'none' }).looks.mochi.shoes).toBe('none')
+    expect(salonReducer(sandals, { type: 'wear', slot: 'shoes', item: 'sea-sandals' })).toBe(sandals)
+    expect(salonReducer(sandals, { type: 'wear', slot: 'shoes', item: 'glass-slippers' })).toBe(sandals)
+    // Taking the accessories off leaves the shoes on; starting over takes them off too.
+    expect(salonReducer(sandals, { type: 'undress' }).looks.mochi).toMatchObject({ hat: 'none', shoes: 'sea-sandals' })
+    expect(salonReducer(sandals, { type: 'reset' }).looks.mochi.shoes).toBe('none')
+  })
+  it('layers strokes on the same nail, erases locally, and keeps one undo per gesture', () => {
+    const before = initial()
+    const change = (state: SalonState, finish: NailFinish, checkpoint: boolean) => salonReducer(state, {
+      type: 'polish', nails: state.looks.mochi.nails.map((old, i) => i === 1 ? finish : old), checkpoint,
+    })
+    const dab = (base: NailFinish, x: number, y: number, color: Polish | null, radius = 1) => brushNail(base, { x, y }, { x, y }, radius, color)
+    const a = { x: -8, y: -7 }, b = { x: 8, y: -7 }
+    const pink = brushNail(null, a, b, 3, 'Peony')
+    const first = change(before, dab(null, a.x, a.y, 'Peony', 3), true)
+    const stroke = change(first, pink, false)
+    const dotted = dab(pink, 0, 6, 'Lagoon', 3)
+    const both = change(stroke, dotted, true)
+    expect(dab(dotted, 0, -7, 'Peony')).toBe(dotted)
+    expect(dab(dotted, 0, 6, 'Lagoon')).toBe(dotted)
+    const erased = dab(dotted, 0, -7, null, 2)
+    expect(erased).not.toEqual(dotted)
+    expect(both.looks.mochi.nails.filter(Boolean)).toHaveLength(1)
+    expect(both.looks.biscuit).toBe(before.looks.biscuit)
+    expect(salonReducer(both, { type: 'undo' })).toEqual(stroke)
+    expect(salonReducer(stroke, { type: 'undo' })).toEqual(before)
+  })
+  it('ignores polish that changes nothing or is not a full set of nails, and keeps the manicure when undressing', () => {
+    const state = initial()
+    expect(salonReducer(state, { type: 'polish', nails: state.looks.mochi.nails, checkpoint: true })).toBe(state)
+    expect(salonReducer(state, { type: 'polish', nails: ['Peony'], checkpoint: true })).toBe(state)
+    expect(salonReducer(state, { type: 'polish', nails: state.looks.mochi.nails.map(() => 'Glitter' as unknown as Polish), checkpoint: true })).toBe(state)
+    const painted = salonReducer(state, { type: 'polish', nails: state.looks.mochi.nails.map((_, i) => i === 0 ? 'Cherry' : null), checkpoint: true })
+    const worn = salonReducer(painted, { type: 'wear', slot: 'headband', item: 'halo' })
+    expect(salonReducer(worn, { type: 'undress' }).looks.mochi).toEqual(painted.looks.mochi)
+    expect(salonReducer(worn, { type: 'reset' }).looks.mochi.nails).toEqual(state.looks.mochi.nails)
+  })
 })
 
 describe('salon gameplay', () => {
@@ -376,16 +431,27 @@ describe('fancy colors', () => {
     expect(repainted.history).toHaveLength(4)
     expect(salonReducer(repainted, { type: 'undo' }).looks).toEqual(faded.looks)
   })
-  it('paints rainbow in place of other dye, and adds glitter over any color without stacking', () => {
+  it('paints rainbow in place of other dye, adds glitter over any color without stacking, and a new color brushes the glitter off', () => {
     const rainbow = paint(paint(initial(), '#f0d878', 'tips'), RAINBOW)
     expect(rainbow.looks.mochi.hair[3]).toMatchObject({ rainbow: true })
     expect(rainbow.looks.mochi.hair[3].tip).toBeUndefined()
     const sparkly = paint(rainbow, GLITTER)
     expect(sparkly.looks.mochi.hair[3]).toMatchObject({ rainbow: true, glitter: true })
     expect(paint(sparkly, GLITTER)).toBe(sparkly)
+    // Painting over glittery hair takes the glitter off, whatever kind of paint it is.
     const recolored = paint(sparkly, '#abcdef')
-    expect(recolored.looks.mochi.hair[3]).toMatchObject({ color: '#abcdef', glitter: true })
+    expect(recolored.looks.mochi.hair[3]).toMatchObject({ color: '#abcdef' })
     expect(recolored.looks.mochi.hair[3].rainbow).toBeUndefined()
+    expect(recolored.looks.mochi.hair[3].glitter).toBeUndefined()
+    for (const [color, dye] of [['#f0d878', 'tips'], ['#9fcb8b', 'fade'], [RAINBOW, undefined]] as const) {
+      expect(paint(sparkly, color, dye).looks.mochi.hair[3].glitter).toBeUndefined()
+    }
+    // Painting the same color again is how glitter comes off; glitter then goes back on over the new color.
+    const sameAgain = paint(paint(recolored, GLITTER), '#abcdef')
+    expect(sameAgain.looks.mochi.hair[3]).toMatchObject({ color: '#abcdef' })
+    expect(sameAgain.looks.mochi.hair[3].glitter).toBeUndefined()
+    expect(paint(recolored, GLITTER).looks.mochi.hair[3]).toMatchObject({ color: '#abcdef', glitter: true })
+    expect(paint(recolored, GLITTER).history).toHaveLength(recolored.history.length + 1)
   })
   it('ignores paint that is not a color', () => {
     const state = initial()

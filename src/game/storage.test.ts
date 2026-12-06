@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addPhoto, freshSave, isLook, loadGame, MAX_PHOTOS, saveGame, STORAGE_KEY } from './storage'
 import type { StoragePort } from './storage'
 import { createLook, HAIR_GROUP_COUNT, MAX_CLIPS, STRAND_COUNT } from './model'
+import { brushNail } from './nails'
 import { HAIR_SHAPE_LIMIT, MAX_LENGTH, MIN_LENGTH } from './hairLayout'
 import type { Scene } from './photoBooth'
 
@@ -33,8 +34,10 @@ describe('local persistence', () => {
     legacy.looks.mochi.hair[3].flow = -0.75
     if (soap) legacy.looks.mochi.hair[3] = { ...legacy.looks.mochi.hair[3], soapy: true, bendX: 50, bendY: -30 }
     legacy.photos = addPhoto([], legacy.looks.mochi, 'legacy', '2026-01-01T12:00:00Z')
-    // Back then each friend wore one accessory, with no hats, glasses or clips.
+    // Back then the salon only had the original three friends, and each wore one accessory, with no hats, glasses or clips.
     const stored = JSON.parse(JSON.stringify(legacy))
+    delete stored.looks.matcha
+    delete stored.looks.truffle
     const worn: Record<string, string> = { mochi: 'flower', biscuit: 'crown', cocoa: 'none' }
     for (const look of [...Object.values<Record<string, unknown>>(stored.looks), stored.photos[0].look]) {
       for (const key of ['hat', 'glasses', 'headband', 'clips']) delete look[key]
@@ -49,6 +52,8 @@ describe('local persistence', () => {
     expect(data.photos[0].look.clips).toEqual(data.looks.mochi.clips)
     expect(data.looks.biscuit).toMatchObject({ hat: 'crown', clips: [] })
     expect(data.looks.cocoa).toMatchObject({ hat: 'none', clips: [] })
+    expect(data.looks.matcha).toEqual(createLook('matcha'))
+    expect(data.looks.truffle).toEqual(createLook('truffle'))
     expect(data.looks.mochi).not.toHaveProperty('accessory')
     for (let index = 3; index < STRAND_COUNT; index += HAIR_GROUP_COUNT) {
       expect(data.looks.mochi.hair[index]).toEqual(legacy.looks.mochi.hair[3])
@@ -78,6 +83,64 @@ describe('local persistence', () => {
     expect(data.photos[0].look.hair.every((strand) => strand.curl === expected)).toBe(true)
     expect(saveGame(storage, data)).toBeNull()
     expect(loadGame(storage).data).toEqual(data)
+  })
+  it('opens saves from before Matcha and Truffle arrived, giving the newcomers fresh looks and keeping the originals', () => {
+    const storage = memoryStorage()
+    const old = freshSave()
+    old.active = 'biscuit'
+    old.looks.cocoa.hat = 'crown'
+    old.photos = addPhoto([], old.looks.cocoa, 'old', '2026-01-01T12:00:00Z')
+    const { matcha: _matcha, truffle: _truffle, ...originals } = old.looks
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...old, looks: originals }))
+    const { data, error } = loadGame(storage)
+    expect(error).toBeNull()
+    expect(data).toEqual({ ...old, looks: { ...originals, matcha: createLook('matcha'), truffle: createLook('truffle') } })
+    data.active = 'truffle'
+    data.looks.truffle.hat = 'party'
+    expect(saveGame(storage, data)).toBeNull()
+    expect(loadGame(storage).data).toEqual(data)
+  })
+  it('starts the newcomers with their own natural hair: Matcha wavy and swept back, Truffle flowing forward', () => {
+    expect(createLook('matcha').hair.every((strand) => strand.curl === 0.55 && strand.flow === -0.45 && strand.color === '#8cba98')).toBe(true)
+    expect(createLook('truffle').hair.every((strand) => strand.curl === 0 && strand.flow === 0.85 && strand.color === '#84b7c8')).toBe(true)
+    expect(isLook(createLook('matcha'))).toBe(true)
+    expect(isLook(createLook('truffle'))).toBe(true)
+  })
+  it('rejects saves missing an original friend or holding a look for a friend who does not exist', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { mochi: _mochi, ...missing } = freshSave().looks
+    for (const looks of [missing, { ...freshSave().looks, pickle: createLook('mochi') }, { ...freshSave().looks, truffle: createLook('matcha') }]) {
+      const storage = memoryStorage()
+      storage.setItem(STORAGE_KEY, JSON.stringify({ ...freshSave(), looks }))
+      expect(loadGame(storage).error).not.toBeNull()
+    }
+  })
+  it('keeps polished nails and shoes through a reload, in looks and saved pictures, opens older saves barefoot with bare nails, and rejects broken ones', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const storage = memoryStorage()
+    const data = freshSave()
+    const look = data.looks.biscuit
+    const tip = { x: 0, y: 10 }
+    const design = brushNail('Rose', tip, tip, 3, 'Sky')
+    look.nails = look.nails.map((_, i) => i === 3 ? 'Clover' : i === 13 ? design : null)
+    look.shoes = 'high-tops'
+    data.photos = addPhoto([], look, 'polished', '2026-01-01T12:00:00Z')
+    look.shoes = 'flats'
+    expect(saveGame(storage, data)).toBeNull()
+    const loaded = loadGame(storage)
+    expect(loaded).toEqual({ data, error: null })
+    expect(loaded.data.photos[0].look).toMatchObject({ shoes: 'high-tops', nails: look.nails })
+    expect(loaded.data.looks.biscuit.nails).not.toBe(data.looks.biscuit.nails)
+    const { nails: _nails, shoes: _shoes, ...older } = look
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...data, looks: { ...data.looks, biscuit: older } }))
+    const legacy = loadGame(storage)
+    expect(legacy.error).toBeNull()
+    expect(legacy.data.looks.biscuit).toEqual(createLook('biscuit'))
+    for (const bad of [{ nails: [null] }, { nails: look.nails.map(() => 'not polish') }, { nails: look.nails.map(() => ({ pixels: '.' })) }, { nails: look.nails.map(() => ({ pixels: 'z'.repeat(68 * 80) })) }, { shoes: 'glass-slippers' }, { shoes: 7 }, { shoes: null }]) {
+      expect(isLook({ ...look, ...bad })).toBe(false)
+      storage.setItem(STORAGE_KEY, JSON.stringify({ ...data, looks: { ...data.looks, biscuit: { ...look, ...bad } } }))
+      expect(loadGame(storage).error).not.toBeNull()
+    }
   })
   it('keeps hair that was cut right down to the scalp, so a shaved look survives a reload', () => {
     const storage = memoryStorage()

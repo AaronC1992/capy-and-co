@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Capy & Co. - The happy little hair studio",
-  "short_name": "Capy & Co.",
-  "description": "Style a capybara, dress up and save pictures. Play offline after your first visit.",
+  "name": "Capy & Co. Hair Salon",
+  "short_name": "Capy Hair Salon",
+  "description": "A happy little capybara hair salon. Style hair, paint nails, dress up and save pictures. Play offline after your first visit.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

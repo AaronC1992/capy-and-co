@@ -9,11 +9,11 @@
   Free in any modern browser on desktop, phone, or tablet. Play in your browser or install for offline play.
 </p>
 
-# Capy & Co.
+# Capy & Co. Hair Salon
 
-A happy little capybara hair studio for desktop, phone, and tablet browsers.
+A happy little capybara hair salon for desktop, phone, and tablet browsers.
 
-Choose Mochi, Biscuit, or Cocoa, then brush, comb, snip, regrow, curl, soap, spray, blow-dry, and color their hair. Play with 65 fine, independently editable strands, dress them in one of 28 outfits with 12 hats, 9 pairs of glasses, 9 headbands, and 12 kinds of clips, poke and tickle them to see how they react, and pose them in the photo booth for a makeover picture. There are no scores, timers, advertisements, accounts, purchases, or analytics.
+Choose Mochi, Biscuit, Cocoa, Matcha, or Truffle, then brush, comb, snip, regrow, curl, crimp, soap, spray, blow-dry, and color their hair, or put it up in one tap: a high, low, side or bubble ponytail, pigtails or low bunches, a top bun or space buns, a half-up bun, a braid, braided pigtails, a crown braid, a mohawk, or long and loose, held with a scrunchie, bobble, ribbon, or claw clip. Play with 65 fine, independently editable strands, dress them in one of 28 outfits with 10 pairs of shoes, 12 hats, 9 pairs of glasses, 9 headbands, and 16 kinds of clips, paint every finger and toe nail in 18 polishes at the polish bar, poke and tickle them to see how they react, and pose them in the photo booth for a makeover picture. There are no scores, timers, advertisements, accounts, purchases, or analytics.
 
 This is an original 2D game inspired by the open-ended animal-salon genre. It does not use Pony Style Box artwork, code, characters, or branding. The earlier fantasy RPG/VR direction has been replaced.
 

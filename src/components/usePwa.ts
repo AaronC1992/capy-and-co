@@ -54,7 +54,7 @@ export function usePwa() {
         if (disposed) return
         const update = () => {
           if (disposed) return
-          if (registration.waiting) setStatus('Update ready. Close all Capy & Co. tabs and reopen to use it. Your looks are kept.')
+          if (registration.waiting) setStatus('Update ready. Close all Capy & Co. Hair Salon tabs and reopen to use it. Your looks are kept.')
           else if (registration.active?.state === 'activated') setStatus('Ready to play offline. Looks and pictures stay on this device.')
         }
         const watch = () => {

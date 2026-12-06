@@ -1,5 +1,6 @@
-import { CHARACTERS, createLooks, DEFAULT_OUTFIT, GLASSES, HAIR_BEND_LIMITS, HAIR_GROUP_COUNT, HATS, HEADBANDS, HEX_COLOR, isClip, MAKEUP, MAX_CLIPS, OUTFITS, STAGE, STRAND_COUNT, WEARABLES } from './model'
+import { CHARACTERS, createLook, createLooks, DEFAULT_OUTFIT, GLASSES, HAIR_BEND_LIMITS, HAIR_GROUP_COUNT, HATS, HEADBANDS, HEX_COLOR, isClip, MAKEUP, mapCharacters, MAX_CLIPS, ORIGINAL_CHARACTERS, OUTFITS, SHOES, STAGE, STRAND_COUNT, WEARABLES } from './model'
 import { isHairShape, MAX_LENGTH, MIN_LENGTH } from './hairLayout'
+import { freshNails, isNails } from './nails'
 import { isScene } from './photoBooth'
 import type { Scene } from './photoBooth'
 import type { CharacterId, Clip, Look, Looks, MakeupSlot, Outfit, Strand } from './model'
@@ -24,12 +25,14 @@ const LEGACY_CLIPS: Partial<Record<LegacyAccessory, Clip>> = {
 }
 type Wearables = Pick<Look, 'hat' | 'glasses' | 'headband' | 'clips' | 'placed'>
 type StoredWear = (Wearables & { accessory?: undefined }) | ({ accessory: LegacyAccessory } & Partial<Record<keyof Wearables, undefined>>)
-// Saves from before makeup have none on.
-type StoredLook = Omit<Look, 'hair' | 'outfit' | keyof Wearables | MakeupSlot> & Partial<Pick<Look, MakeupSlot>> & { outfit?: Outfit; hair: StoredStrand[] } & StoredWear
+// Saves from before makeup have none on, and saves from before the polish bar and the shoe shelf have bare nails and feet.
+type OptionalStyle = MakeupSlot | 'nails' | 'shoes'
+type StoredLook = Omit<Look, 'hair' | 'outfit' | keyof Wearables | OptionalStyle> & Partial<Pick<Look, OptionalStyle>> & { outfit?: Outfit; hair: StoredStrand[] } & StoredWear
 const MAKEUP_SLOTS = Object.keys(MAKEUP) as MakeupSlot[]
 type StoredGame = Omit<SavedGame, 'version' | 'looks' | 'photos'> & {
   version: 1 | 2 | 3
-  looks: Record<CharacterId, StoredLook>
+  // Saves from before Matcha and Truffle arrived only have looks for the original three friends.
+  looks: Record<typeof ORIGINAL_CHARACTERS[number], StoredLook> & Partial<Record<CharacterId, StoredLook>>
   photos: (Omit<Photo, 'look'> & { look: StoredLook })[]
 }
 export interface StoragePort { getItem(key: string): string | null; setItem(key: string, value: string): void }
@@ -88,11 +91,14 @@ function isMadeUp(value: Record<string, unknown>): boolean {
 export function isLook(value: unknown, legacy = false): value is StoredLook {
   if (!isRecord(value) || !isCharacter(value.character) || !isWorn(value) || !isMadeUp(value)) return false
   if (value.outfit !== undefined && !OUTFITS.some((o) => o === value.outfit)) return false
+  if (value.shoes !== undefined && !SHOES.some((pair) => pair === value.shoes)) return false
+  if (value.nails !== undefined && !isNails(value.nails)) return false
   return Array.isArray(value.hair) && (value.hair.length === STRAND_COUNT || (legacy && value.hair.length === HAIR_GROUP_COUNT)) && value.hair.every((strand: unknown) =>
     isRecord(strand)
     && typeof strand.length === 'number' && Number.isFinite(strand.length) && strand.length >= MIN_LENGTH && strand.length <= MAX_LENGTH
     && isHexColor(strand.color)
     && (typeof strand.curl === 'boolean' || (typeof strand.curl === 'number' && Number.isFinite(strand.curl) && strand.curl >= 0 && strand.curl <= 1))
+    && isOptionalBoundedNumber(strand.crimp, 0, 1)
     && typeof strand.flow === 'number' && Number.isFinite(strand.flow) && strand.flow >= -1 && strand.flow <= 1
     && isOptionalBoundedNumber(strand.bendX, HAIR_BEND_LIMITS.minX, HAIR_BEND_LIMITS.maxX)
     && isOptionalBoundedNumber(strand.bendY, HAIR_BEND_LIMITS.minY, HAIR_BEND_LIMITS.maxY)
@@ -108,7 +114,8 @@ function isSave(value: unknown): value is StoredGame {
   if (!isRecord(value) || ![1, 2, 3].includes(value.version as number) || !isCharacter(value.active) || typeof value.sound !== 'boolean' || !isRecord(value.looks)) return false
   // An already-open tab can save its old 13-strand state during a development refresh.
   const looks = value.looks
-  if (!CHARACTERS.every(({ id }) => isLook(looks[id], true) && looks[id].character === id)) return false
+  if (!ORIGINAL_CHARACTERS.every((id) => Object.hasOwn(looks, id))) return false
+  if (!Object.entries(looks).every(([id, look]) => isCharacter(id) && isLook(look, true) && look.character === id)) return false
   if (!Array.isArray(value.photos) || value.photos.length > MAX_PHOTOS) return false
   const ids = new Set<string>()
   return value.photos.every((photo: unknown) => {
@@ -145,7 +152,9 @@ function readLook(look: StoredLook): Look {
   return {
     character: look.character,
     outfit: look.outfit ?? DEFAULT_OUTFIT,
+    shoes: look.shoes ?? 'none',
     ...readWearables(look),
+    nails: look.nails ? [...look.nails] : freshNails(),
     lashes: look.lashes ?? 'none',
     eyeshadow: look.eyeshadow ?? 'none',
     blush: look.blush ?? 'none',
@@ -162,7 +171,11 @@ export function loadGame(storage: StoragePort): { data: SavedGame; error: string
     if (!isSave(parsed)) throw new Error('The saved salon data has an invalid format.')
     return { data: {
       ...parsed, version: 3,
-      looks: { mochi: readLook(parsed.looks.mochi), biscuit: readLook(parsed.looks.biscuit), cocoa: readLook(parsed.looks.cocoa) },
+      // Friends who were not in the salon yet when this was saved start out fresh.
+      looks: mapCharacters((id) => {
+        const stored = parsed.looks[id]
+        return stored ? readLook(stored) : createLook(id)
+      }),
       photos: parsed.photos.map((photo) => ({ ...photo, look: readLook(photo.look) })),
     }, error: null }
   } catch (error) {
@@ -182,7 +195,7 @@ export function saveGame(storage: StoragePort, data: SavedGame): string | null {
 }
 
 export function addPhoto(photos: Photo[], look: Look, id: string, date: string, scene?: Scene): Photo[] {
-  const photo: Photo = { id, createdAt: date, look: { ...look, hair: look.hair.map((strand) => ({ ...strand })), clips: look.clips.map((clip) => ({ ...clip })) } }
+  const photo: Photo = { id, createdAt: date, look: { ...look, hair: look.hair.map((strand) => ({ ...strand })), nails: [...look.nails], clips: look.clips.map((clip) => ({ ...clip })) } }
   if (look.placed) photo.look.placed = copyPlaced(look.placed)
   if (scene) photo.scene = { ...scene, stickers: scene.stickers.map((sticker) => ({ ...sticker })) }
   return [photo, ...photos].slice(0, MAX_PHOTOS)

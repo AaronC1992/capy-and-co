@@ -28,6 +28,7 @@ h1, h2, h3 { font-family: 'Trebuchet MS', 'Avenir Next', sans-serif; }
 .brand-mark svg { width: 100%; height: 100%; }
 .brand-amp { font-family: Georgia, serif; font-style: italic; font-size: 24px; font-weight: normal; }
 .brand-period { color: #d69b86; }
+.brand-salon { color: #7b8f6c; font-weight: 650; letter-spacing: -.6px; }
 .brand small { display: block; font-size: 7px; font-weight: 550; letter-spacing: 2px; margin-top: 3px; }
 nav { display: flex; align-items: center; gap: 22px; }
 .nav-button { display: inline-flex; align-items: center; gap: 9px; background: transparent; min-height: 44px; font-weight: 550; font-size: 13px; padding: 0 4px; }
@@ -40,7 +41,7 @@ nav { display: flex; align-items: center; gap: 22px; }
 .eyebrow { font-size: 8px; letter-spacing: 1.8px; font-weight: 650; color: #8a947e; }
 .salon-layout { display: grid; grid-template-columns: minmax(0, 1fr) 332px; gap: 26px; align-items: start; }
 .play-column { min-width: 0; }
-.friend-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.friend-picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .friend-card { display: flex; align-items: center; text-align: left; gap: 10px; padding: 8px 12px; height: 66px; background: #fffdfa; border: 1px solid #e5e4da; border-radius: 15px; position: relative; }
 .friend-card.active { background: #eef0e6; border: 1.5px solid #91a080; box-shadow: 0 2px 3px #6b725308; }
 .friend-card:hover { border-color: #a0ad94; }
@@ -88,7 +89,7 @@ nav { display: flex; align-items: center; gap: 22px; }
 @keyframes beckon { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .trash-can.ready { animation: none; } }
 .toolbox { background: #fffefa; border: 1px solid #e7e6dc; border-radius: 23px; padding: 16px 20px 18px; box-shadow: 0 5px 16px #565d3803; position: sticky; top: 14px; max-height: calc(100vh - 94px); max-height: calc(100dvh - 94px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.tool-tabs { display: grid; grid-template-columns: .9fr .9fr 1.2fr; gap: 3px; background: #f3f3eb; border-radius: 10px; padding: 4px; margin: 0 0 16px; }
+.tool-tabs { display: grid; grid-template-columns: .85fr .85fr 1.15fr .85fr; gap: 3px; background: #f3f3eb; border-radius: 10px; padding: 4px; margin: 0 0 16px; }
 .tool-tabs button { background: transparent; border-radius: 7px; min-height: 37px; font-size: 11px; color: #909382; }
 .tool-tabs button[aria-selected="true"] { background: #fffefa; color: #53634a; box-shadow: 0 1px 4px #60684b13; font-weight: 600; }
 .tool-content { min-height: 265px; }
@@ -120,9 +121,36 @@ nav { display: flex; align-items: center; gap: 22px; }
 .dye-mode.selected { border: 1.5px solid #8d9f7e; background: #f0f3e9; }
 .dye-mode:hover:not(:disabled) { border-color: #9bac8c; }
 .dye-preview { width: 20px; height: 30px; }
-.glitter { transform-box: fill-box; transform-origin: center; animation: glitter-twinkle 1.9s ease-in-out infinite; }
-@keyframes glitter-twinkle { 0%, 100% { opacity: .95; transform: scale(1); } 50% { opacity: .35; transform: scale(.55) rotate(25deg); } }
+.glitter { transform-box: fill-box; transform-origin: center; animation: glitter-twinkle 3s ease-in-out infinite; }
+@keyframes glitter-twinkle { 0%, 52%, 100% { opacity: .78; transform: scale(.8); } 72% { opacity: 1; transform: scale(1.12); } }
 .little-note { display: flex; align-items: center; gap: 9px; margin-top: 24px; font-size: 9px; color: #9ca187; }
+/* Updos: a row of hair ties to choose from, then the styles. */
+.updo-panel { margin-top: 18px; padding-top: 14px; border-top: 1px dashed #e4e3d8; }
+.updo-note { font-size: 10px; color: #979c8a; margin-bottom: 10px; }
+.tie-row { display: flex; gap: 6px; margin-bottom: 10px; }
+.tie-button { flex: 1; min-height: 44px; display: grid; place-items: center; background: #fffdfa; border: 1px solid #e5e4da; border-radius: 12px; padding: 4px; }
+.tie-button .wearable-icon { height: 30px; }
+.tie-button:hover { border-color: #a0ad94; }
+.tie-button.selected { background: #eef0e6; border: 1.5px solid #91a080; }
+.updo-icon { overflow: visible; }
+/* The polish bar: a close-up of one paw in the studio panel, with the bottles in the toolbox beside it. */
+.polish-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.polish-grid .polish-color { min-height: 57px; padding: 5px 2px; gap: 3px; font-size: 10px; }
+.polish-remover { margin-top: 10px; width: 100%; min-height: 44px; font-size: 12px; }
+.studio-panel.nail-studio { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 18px 12px; background: radial-gradient(ellipse at 50% 40%, #fffcf4, #ede9de); }
+.nail-studio header { text-align: center; }
+.nail-studio h2 { font: 600 clamp(20px, 3vw, 32px) Georgia, serif; color: #65584f; margin-top: 4px; }
+.nail-studio .studio-actions { top: 10px; right: 10px; }
+.paw-picker { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; }
+.paw-picker button { background: #faf8f1; border: 1px solid #dcd7ca; border-radius: 12px; min-height: 44px; padding: 5px 8px; font-size: 11px; }
+.paw-picker button[aria-pressed="true"] { background: #e6ecdf; border-color: #839773; color: #435d3d; }
+.nail-brush-controls { display: flex; align-items: center; gap: 12px; font-size: 11px; }
+.nail-brush-controls select { min-height: 36px; border: 1px solid #dcd7ca; border-radius: 9px; background: #fffaf3; color: inherit; padding: 3px 4px; font: inherit; }
+.nail-canvas { display: block; width: min(100%, 540px); min-height: 0; flex-shrink: 1; touch-action: none; user-select: none; cursor: none; overflow: hidden; border-radius: 18px; }
+.nail-target:focus-visible { outline: none; }
+.nail-target:focus-visible > circle { stroke: #445b44; stroke-width: 2; stroke-dasharray: 4 2; }
+.brush-label { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 16px; background: #fffaf3; color: #66564e; font-size: 12px; }
+.brush-label span { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #9a8b7d; }
 .wear-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 16px; }
 .wear-grid .tool-button { min-height: 70px; padding: 6px 3px 7px; }
 .wear-grid .tool-label { font-size: 9px; line-height: 1.25; margin-top: 3px; text-align: center; }
@@ -311,6 +339,7 @@ nav { display: flex; align-items: center; gap: 22px; }
   .brand { gap: 7px; font-size: 22px; }
   .brand-mark { width: 34px; height: 36px; }
   .brand small { display: none; }
+  .brand-salon { display: block; font-size: 12px; letter-spacing: 0; line-height: 1; margin-top: -2px; }
   .brand-amp { font-size: 21px; }
   nav { gap: 4px; }
   .nav-button { font-size: 11px; gap: 5px; padding: 0 3px; }
@@ -320,12 +349,15 @@ nav { display: flex; align-items: center; gap: 22px; }
   .nav-button { min-width: 44px; justify-content: center; }
   .main-shell { padding: 10px 12px 16px; }
   .salon-layout { grid-template-columns: 1fr; gap: 12px; }
-  .friend-picker { gap: 8px; margin-bottom: 8px; }
-  .friend-card { height: 58px; flex-direction: row; gap: 7px; border-radius: 12px; }
-  .friend-avatar { height: 38px; width: 38px; }
-  .friend-avatar svg { width: 48px; height: 52px; transform: translate(-5px, -2px); }
-  .friend-copy strong { font-size: 11px; }
+  .friend-picker { gap: 6px; margin-bottom: 8px; }
+  .friend-card { height: 62px; gap: 2px; border-radius: 12px; padding-inline: 4px; }
+  .friend-avatar { height: 34px; width: 34px; }
+  .friend-avatar svg { width: 44px; height: 48px; transform: translate(-5px, -2px); }
+  .friend-copy strong { font-size: 10px; }
   .studio-panel { height: clamp(320px, min(100vw, calc(100vh - 300px)), 470px); height: clamp(320px, min(100vw, calc(100dvh - 300px)), 470px); border-radius: 20px; }
+  .studio-panel.nail-studio { height: auto; }
+  .nail-canvas { flex-shrink: 0; }
+  .tool-tabs button { font-size: 10px; padding-inline: 2px; }
   .studio-capy { width: auto; height: calc(100% - 16px); max-width: 100%; bottom: 7px; }
   .studio-actions { top: 12px; right: 12px; flex-direction: row; gap: 6px; }
   .studio-actions .round-button { width: 38px; height: 38px; min-width: 38px; }
@@ -379,9 +411,10 @@ nav { display: flex; align-items: center; gap: 22px; }
   .brand-mark { display: none; }
   .brand small { font-size: 5px; }
   .nav-button:not(.sound-button) { font-size: 10px; }
-  .friend-card { gap: 4px; padding-inline: 3px; }
-  .friend-avatar { width: 33px; height: 36px; }
-  .friend-copy strong { font-size: 10px; }
+  .friend-picker { gap: 4px; }
+  .friend-card { gap: 1px; padding-inline: 2px; }
+  .friend-avatar { width: 30px; height: 30px; }
+  .friend-copy strong { font-size: 9px; }
   .toolbox { padding: 16px; }
   .tool-note { display: none; }
   .studio-tip { bottom: 65px; max-width: calc(100% - 24px); }

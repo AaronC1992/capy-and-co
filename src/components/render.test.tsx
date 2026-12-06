@@ -10,9 +10,14 @@ import { CLIP_LABELS, GLASSES_LABELS, HAT_LABELS, HEADBAND_LABELS, WearableIcon 
 import { BLUSH_LABELS, BlushArt, EYESHADOW_LABELS, EyeshadowArt, LASH_LABELS, LashArt, LIPSTICK_LABELS, LipstickArt, MakeupIcon } from './Makeup'
 import type { Lid, LipShape } from './Makeup'
 import { OUTFIT_LABELS, OutfitIcon } from './Outfit'
+import { SHOE_LABELS, ShoeIcon } from './Shoes'
+import { HairstyleIcon, UpdoPanel } from './Hairstyles'
+import { Icon } from './Icon'
+import { HAIR_TIES, HAIRSTYLE_LABELS, HAIRSTYLES } from '../game/hairstyles'
 import { mixColor } from '../game/color'
-import { BLUSHES, CHARACTERS, CLIP_KINDS, createLook, EYESHADOWS, GLASSES, HATS, HEADBANDS, LASHES, LIPSTICKS, MAKEUP, MAX_CLIPS, OUTFITS, STRAND_COUNT } from '../game/model'
-import type { CharacterId, Clip, Look, MakeupSlot, Outfit } from '../game/model'
+import { brushNail, NAIL_COUNT, POLISHES } from '../game/nails'
+import { BLUSHES, CHARACTERS, CLIP_KINDS, createLook, EYESHADOWS, GLASSES, HATS, HEADBANDS, LASHES, LIPSTICKS, MAKEUP, MAX_CLIPS, OUTFITS, SHOES, STRAND_COUNT } from '../game/model'
+import type { CharacterId, Clip, Look, MakeupSlot, Outfit, Shoes } from '../game/model'
 import { clipAt, hatBase, nextClipSpot, usualSpot } from '../game/accessories'
 import { strandPoints } from '../game/hair'
 import { MIN_LENGTH } from '../game/hairLayout'
@@ -45,8 +50,10 @@ describe('application initialization and artwork', () => {
     expect(count(low, '<path')).toBeLessThan(count(high, '<path') * 0.5)
     expect(count(medium, '<path')).toBeLessThan(count(high, '<path'))
     expect(count(low, 'data-glitter=')).toBe(0)
-    expect(count(medium, 'data-glitter=')).toBe(65)
-    expect(count(high, 'data-glitter=')).toBe(130)
+    // Glints catch the light on every third lock at high and every fourth at medium, so they never line up in rows.
+    expect(count(medium, 'data-glitter=')).toBeGreaterThan(0)
+    expect(count(medium, 'data-glitter=')).toBeLessThan(count(high, 'data-glitter='))
+    expect(count(high, 'data-glitter=')).toBeLessThan(65)
     expect(count(low, 'data-water-drop=')).toBe(0)
     expect(JSON.stringify(look)).toBe(original)
   })
@@ -59,7 +66,28 @@ describe('application initialization and artwork', () => {
     expect(html).toContain('Style Mochi')
     expect(html).toContain('Style Biscuit')
     expect(html).toContain('Style Cocoa')
+    expect(html).toContain('Style Matcha')
+    expect(html).toContain('Style Truffle')
+    expect(html).toContain('role="tab" id="tab-3" aria-controls="panel-3" aria-selected="false" tabindex="-1">Nails</button>')
     expect(html).not.toMatch(/<img[^>]+https?:/)
+  })
+  it('draws painted nails on every paw and the shoes being worn, in the studio and in portraits, and bare paws by default', () => {
+    const bare = renderToStaticMarkup(<Capybara look={createLook('mochi')} />)
+    expect(bare.match(/data-nail="\d+"/g)).toHaveLength(NAIL_COUNT)
+    expect(bare).not.toContain('data-shoes=')
+    expect(bare).not.toContain(POLISHES.Peony)
+    const design = brushNail('Lagoon', { x: 0, y: 8 }, { x: 0, y: 8 }, 4, 'Lemon')
+    const look: Look = { ...createLook('mochi'), shoes: 'rain-boots', nails: createLook('mochi').nails.map((_, i) => i === 0 ? 'Peony' : i === 13 ? design : null) }
+    for (const html of [renderToStaticMarkup(<Capybara look={look} />), renderToStaticMarkup(<Capybara look={look} portrait />)]) {
+      expect(html).toContain('data-shoes="rain-boots"')
+      expect(html).toContain(POLISHES.Peony)
+      expect(html).toContain(POLISHES.Lagoon)
+      expect(html).toContain(POLISHES.Lemon)
+    }
+    // Shoes sit on the feet under the clothes, and the hand paws are drawn over them.
+    const html = renderToStaticMarkup(<Capybara look={look} />)
+    expect(html.indexOf('data-shoes=')).toBeLessThan(html.indexOf('data-nail="0"'))
+    expect(new Set(SHOES.slice(1).map((pair) => renderToStaticMarkup(<Capybara look={{ ...look, shoes: pair }} />))).size).toBe(SHOES.length - 1)
   })
   it('shows just the game: no welcome banner or footer, with help still one tap away in the header', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
@@ -176,13 +204,23 @@ describe('application initialization and artwork', () => {
     expect(strand(html, 1)).toContain('stop-color="#f0d878"')
     expect(strand(html, 2)).toContain('stop-color="#9fcb8b"')
     expect((strand(html, 3).match(/stop-color=/g) ?? []).length).toBe(6)
-    expect((html.match(/data-glitter=/g) ?? []).length).toBe(2)
+    expect((html.match(/data-glitter=/g) ?? []).length).toBeGreaterThan(0)
     expect((html.match(/data-glitter-dust=/g) ?? []).length).toBe(1)
     expect(strand(html, 3)).toContain('data-glitter')
+    // Flecks are many little diamonds sprinkled along the lock in varied sizes, not one evenly dashed line.
+    const dust = /data-glitter-dust="3" d="([^"]*)"/.exec(html)![1]
+    const flecks = dust.match(/M[^M]+/g)!
+    expect(flecks.length).toBeGreaterThan(10)
+    expect(new Set(flecks.map((fleck) => /l([\d.]+) /.exec(fleck)![1])).size).toBeGreaterThan(3)
     // The twinkle animates the sparkle's transform, which would throw away a position set on the sparkle itself.
     expect(html.match(/<[^>]*class="glitter"[^>]*>/g)!.filter((sparkle) => sparkle.includes('transform='))).toEqual([])
     expect(html).toMatch(/<g transform="translate\([\d.]+ [\d.]+\)"><path data-glitter="3" class="glitter"/)
     expect(strand(html, 4)).not.toContain('url(#')
+    // Only every third lock gets a glint, so neighbouring locks never twinkle in a row.
+    look.hair[4] = { ...look.hair[4], glitter: true }
+    const pair = renderToStaticMarkup(<Capybara look={look} />)
+    expect(strand(pair, 4)).toContain('data-glitter-dust="4"')
+    expect(strand(pair, 4)).not.toContain('data-glitter="4"')
   })
   it('draws curly hair as a longer, winding stroke than straight hair, with no extra strokes to paint', () => {
     const look = createLook('mochi')
@@ -282,6 +320,42 @@ function buttonsIn(node: ReactNode): ReactElement<{ onClick: () => void }>[] {
   return node.type === 'button' ? [node as ReactElement<{ onClick: () => void }>] : buttonsIn(node.props.children)
 }
 
+describe('updos', () => {
+  it('offers every hair tie and every style with its own picture in the Style tab, and taps put the hair up or shake it out', () => {
+    const onTie = vi.fn()
+    const onStyle = vi.fn()
+    const onLetDown = vi.fn()
+    const html = renderToStaticMarkup(<UpdoPanel tie="bobble" onTie={onTie} onStyle={onStyle} onLetDown={onLetDown} />)
+    const ties = [...html.matchAll(/aria-pressed="(true|false)" aria-label="([^"]+)"/g)].map(([, pressed, label]) => [label, pressed === 'true'])
+    expect(ties).toEqual([['Scrunchie', false], ['Bobble', true], ['Ribbon tie', false], ['Claw clip', false], ['No tie', false]])
+    expect(renderToStaticMarkup(<UpdoPanel tie={null} onTie={onTie} onStyle={onStyle} onLetDown={onLetDown} />)).toContain('aria-pressed="true" aria-label="No tie"')
+    const labels = [...html.matchAll(/<span class="tool-label">([^<]+)<\/span>/g)].map(([, label]) => label)
+    expect(labels).toEqual([...HAIRSTYLES.map((style) => HAIRSTYLE_LABELS[style].replace('&', '&amp;')), 'Shake it out'])
+    const icons = [...HAIRSTYLES, 'down' as const].map((style) => renderToStaticMarkup(<HairstyleIcon style={style} />))
+    expect(new Set(icons).size).toBe(icons.length)
+    const buttons = buttonsIn(UpdoPanel({ tie: 'bobble', onTie, onStyle, onLetDown }))
+    buttons.forEach((button) => button.props.onClick())
+    expect(onTie.mock.calls.map(([tie]) => tie)).toEqual([...HAIR_TIES, null])
+    expect(onStyle.mock.calls.map(([style]) => style)).toEqual([...HAIRSTYLES])
+    expect(onLetDown).toHaveBeenCalledTimes(1)
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
+    const app = renderToStaticMarkup(<App />)
+    expect(app).toContain('aria-label="Updos"')
+    expect(app.indexOf('aria-label="Updos"')).toBeGreaterThan(app.indexOf('aria-label="Blow-dry"'))
+    // The crimper sits beside the curling iron, with its own picture.
+    expect(app.indexOf('aria-label="Crimp"')).toBeGreaterThan(app.indexOf('aria-label="Curl"'))
+    expect(app.indexOf('aria-label="Crimp"')).toBeLessThan(app.indexOf('aria-label="Soap"'))
+    expect(renderToStaticMarkup(<Icon name="crimp" />)).not.toBe(renderToStaticMarkup(<Icon name="curl" />))
+  })
+  it('draws each hair tie differently, as a clip the capybara can wear anywhere', () => {
+    const icons = HAIR_TIES.map((tie) => renderToStaticMarkup(<WearableIcon slot="clip" item={tie} />))
+    expect(new Set(icons).size).toBe(HAIR_TIES.length)
+    const look: Look = { ...createLook('mochi'), clips: HAIR_TIES.map((kind, index) => ({ kind, x: 200 + index * 30, y: 400 })) }
+    const html = renderToStaticMarkup(<Capybara look={look} />)
+    for (const tie of HAIR_TIES) expect(html).toContain(`data-clip="${tie}"`)
+  })
+})
+
 describe('dress-up outfits', () => {
   const wearing = (outfit: Outfit, character: CharacterId = 'mochi') => renderToStaticMarkup(<Capybara look={{ ...createLook(character), outfit }} />)
   const idsIn = (html: string, attribute: RegExp) => [...html.matchAll(attribute)].map(([, id]) => id)
@@ -333,34 +407,38 @@ describe('dress-up outfits', () => {
     expect(haloAt('tiara', MIN_LENGTH, { hat: { x: 300, y: 260 }, headband: { x: 200, y: 100 } })).toEqual([-50, -42])
   })
 
-  it('lists every clip, hat, pair of glasses, headband, lash, makeup and outfit by name with its own picture, marking only what is being worn', () => {
-    const look = { ...createLook('mochi'), outfit: 'wizard' as const, hat: 'party' as const, headband: 'bunny' as const, lashes: 'curly' as const, lipstick: 'gloss' as const }
+  it('lists every clip, hat, pair of glasses, headband, lash, makeup, outfit and pair of shoes by name with its own picture, marking only what is being worn', () => {
+    const look = { ...createLook('mochi'), outfit: 'wizard' as const, shoes: 'runners' as const, hat: 'party' as const, headband: 'bunny' as const, lashes: 'curly' as const, lipstick: 'gloss' as const }
     const html = renderToStaticMarkup(<DressUpPanel look={look} name="Mochi" clip="daisy" onClip={() => {}} onWear={() => {}} dispatch={() => {}} />)
     const tiles = [...html.matchAll(/aria-pressed="(true|false)"[^>]*>[\s\S]*?<span class="tool-label">([^<]+)<\/span>/g)].map(([, pressed, label]) => [label, pressed === 'true'] as const)
-    const wearables = [...HATS, ...GLASSES, ...HEADBANDS, ...LASHES, ...EYESHADOWS, ...BLUSHES, ...LIPSTICKS].filter((item) => item !== 'none')
+    const wearables = [...HATS, ...GLASSES, ...HEADBANDS, ...LASHES, ...EYESHADOWS, ...BLUSHES, ...LIPSTICKS, ...SHOES].filter((item) => item !== 'none')
+    const pairs = SHOES.filter((pair): pair is Exclude<Shoes, 'none'> => pair !== 'none')
     expect(tiles.map(([label]) => label)).toEqual([
       ...CLIP_KINDS.map((kind) => CLIP_LABELS[kind]),
       ...HATS.slice(1).map((hat) => HAT_LABELS[hat]), ...GLASSES.slice(1).map((glasses) => GLASSES_LABELS[glasses]), ...HEADBANDS.slice(1).map((headband) => HEADBAND_LABELS[headband]),
       ...LASHES.slice(1).map((lashes) => LASH_LABELS[lashes]), ...EYESHADOWS.slice(1).map((shadow) => EYESHADOW_LABELS[shadow]),
       ...BLUSHES.slice(1).map((blush) => BLUSH_LABELS[blush]), ...LIPSTICKS.slice(1).map((lipstick) => LIPSTICK_LABELS[lipstick]),
       ...OUTFITS.map((outfit) => OUTFIT_LABELS[outfit]),
+      ...pairs.map((pair) => SHOE_LABELS[pair]),
     ])
     expect(new Set(tiles.map(([label]) => label)).size).toBe(CLIP_KINDS.length + wearables.length + OUTFITS.length)
-    expect(tiles.filter(([, worn]) => worn).map(([label]) => label)).toEqual(['Daisy', 'Party hat', 'Bunny ears', 'Curly lashes', 'Lip gloss', 'Wizard robe'])
+    expect(tiles.filter(([, worn]) => worn).map(([label]) => label)).toEqual(['Daisy', 'Party hat', 'Bunny ears', 'Curly lashes', 'Lip gloss', 'Wizard robe', 'Mint runners'])
     expect(html).toContain('aria-label="Fake eyelashes"')
+    expect(html).toContain('aria-label="Shoes"')
     expect(html).toContain('>Makeup</h3>')
     const icons = [...CLIP_KINDS.map((kind) => renderToStaticMarkup(<WearableIcon slot="clip" item={kind} />)),
       ...HATS.slice(1).map((hat) => renderToStaticMarkup(<WearableIcon slot="hat" item={hat} />)),
       ...GLASSES.slice(1).map((glasses) => renderToStaticMarkup(<WearableIcon slot="glasses" item={glasses} />)),
       ...HEADBANDS.slice(1).map((headband) => renderToStaticMarkup(<WearableIcon slot="headband" item={headband} />)),
-      ...(Object.keys(MAKEUP) as MakeupSlot[]).flatMap((slot) => MAKEUP[slot].slice(1).map((item) => renderToStaticMarkup(<MakeupIcon slot={slot} item={item} />)))]
+      ...(Object.keys(MAKEUP) as MakeupSlot[]).flatMap((slot) => MAKEUP[slot].slice(1).map((item) => renderToStaticMarkup(<MakeupIcon slot={slot} item={item} />))),
+      ...pairs.map((pair) => renderToStaticMarkup(<ShoeIcon pair={pair} />))]
     expect(new Set(icons).size).toBe(icons.length)
   })
   it('puts on whatever is tapped, takes off what is already worn, and adds a tapped clip on a free spot until there are too many', () => {
     const dispatch = vi.fn()
     const onClip = vi.fn()
     const onWear = vi.fn()
-    const look = { ...createLook('mochi'), hat: 'crown' as const, blush: 'freckles' as const }
+    const look = { ...createLook('mochi'), hat: 'crown' as const, blush: 'freckles' as const, shoes: 'clogs' as const }
     const tiles = buttonsIn(DressUpPanel({ look, name: 'Mochi', clip: 'bow', onClip, onWear, dispatch }))
     tiles.forEach((tile) => tile.props.onClick())
     expect(onClip.mock.calls.map(([kind]) => kind)).toEqual([...CLIP_KINDS])
@@ -374,6 +452,7 @@ describe('dress-up outfits', () => {
       ...BLUSHES.slice(1).map((item) => ({ type: 'wear', slot: 'blush', item: item === 'freckles' ? 'none' : item })),
       ...LIPSTICKS.slice(1).map((item) => ({ type: 'wear', slot: 'lipstick', item })),
       ...OUTFITS.map((outfit) => ({ type: 'outfit', outfit })),
+      ...SHOES.slice(1).map((item) => ({ type: 'wear', slot: 'shoes', item: item === 'clogs' ? 'none' : item })),
     ])
     expect(onWear).toHaveBeenCalledTimes(dispatch.mock.calls.length)
     const full = { ...look, clips: Array.from({ length: MAX_CLIPS }, (): Clip => ({ kind: 'star', x: 250, y: 400 })) }

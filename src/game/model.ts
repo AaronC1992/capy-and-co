@@ -1,21 +1,32 @@
 import { HAIR_GROUP_COUNT, HAIR_POINTS, HAIR_SHAPE_LENGTH, isBald, MAX_LENGTH, MIN_LENGTH, normalizeShape, resizeShape, STRAND_COUNT, STRANDS_PER_GROUP, strandReach } from './hairLayout'
 import type { HairShape } from './hairLayout'
+import { freshNails, isNails } from './nails'
+import type { Nails } from './nails'
 
 export { HAIR_GROUP_COUNT, STRAND_COUNT, STRANDS_PER_GROUP }
 
+// Each friend's natural hair: `curl` and `flow` are the strand values their hair starts out with, and comes back to after a wash.
 export const CHARACTERS = [
-  { id: 'mochi', name: 'Mochi', personality: 'Sweet & a little shy', fur: '#bd8d67', light: '#dfb38b', hair: '#eb9c95', backdrop: '#f6e6e2' },
-  { id: 'biscuit', name: 'Biscuit', personality: 'A pocketful of sunshine', fur: '#cb9b58', light: '#edc789', hair: '#e5b75c', backdrop: '#f7edce' },
-  { id: 'cocoa', name: 'Cocoa', personality: 'Small paws, big ideas', fur: '#92705f', light: '#c3a08a', hair: '#ad9cc9', backdrop: '#ece7f2' },
+  { id: 'mochi', name: 'Mochi', personality: 'Sweet & a little shy', fur: '#bd8d67', light: '#dfb38b', hair: '#eb9c95', curl: 0, flow: 0.3, backdrop: '#f6e6e2' },
+  { id: 'biscuit', name: 'Biscuit', personality: 'A pocketful of sunshine', fur: '#cb9b58', light: '#edc789', hair: '#e5b75c', curl: 0, flow: 0.3, backdrop: '#f7edce' },
+  { id: 'cocoa', name: 'Cocoa', personality: 'Small paws, big ideas', fur: '#92705f', light: '#c3a08a', hair: '#ad9cc9', curl: 0, flow: 0.3, backdrop: '#ece7f2' },
+  { id: 'matcha', name: 'Matcha', personality: 'Always brings a leaf for a friend', fur: '#c9a982', light: '#efdbb8', hair: '#8cba98', curl: 0.55, flow: -0.45, backdrop: '#e3f0df' },
+  { id: 'truffle', name: 'Truffle', personality: 'First on the dance floor', fur: '#805748', light: '#ba8973', hair: '#84b7c8', curl: 0, flow: 0.85, backdrop: '#dceef3' },
 ] as const
 
 export type CharacterId = typeof CHARACTERS[number]['id']
-export type Tool = 'brush' | 'comb' | 'snip' | 'grow' | 'curl' | 'soap' | 'wash' | 'blower' | 'color'
+// The friends the salon opened with; saves from before Matcha and Truffle arrived only have looks for these.
+export const ORIGINAL_CHARACTERS = ['mochi', 'biscuit', 'cocoa'] as const satisfies readonly CharacterId[]
+
+export function mapCharacters<T>(value: (id: CharacterId, index: number) => T): Record<CharacterId, T> {
+  return Object.fromEntries(CHARACTERS.map(({ id }, index) => [id, value(id, index)])) as Record<CharacterId, T>
+}
+export type Tool = 'brush' | 'comb' | 'snip' | 'grow' | 'curl' | 'crimp' | 'soap' | 'wash' | 'blower' | 'color'
 // Things to wear on top: one hat, one pair of glasses and one headband at a time, plus clips put anywhere.
 export const HATS = ['none', 'crown', 'party', 'beanie', 'sunhat', 'tophat', 'cowboy', 'chef', 'witch', 'pirate', 'cap', 'tiara', 'strawberry'] as const
 export const GLASSES = ['none', 'round', 'hearts', 'stars', 'shades', 'cateye', 'goggles', 'monocle', 'disguise', 'rainbow'] as const
 export const HEADBANDS = ['none', 'ribbon', 'bunny', 'kitty', 'flowers', 'unicorn', 'bee', 'bear', 'antlers', 'halo'] as const
-export const CLIP_KINDS = ['bow', 'daisy', 'star', 'cherries', 'heart', 'butterfly', 'moon', 'rainbow', 'strawberry', 'shell', 'snowflake', 'ladybug'] as const
+export const CLIP_KINDS = ['bow', 'daisy', 'star', 'cherries', 'heart', 'butterfly', 'moon', 'rainbow', 'strawberry', 'shell', 'snowflake', 'ladybug', 'scrunchie', 'bobble', 'ribbon', 'claw'] as const
 export const MAX_CLIPS = 12
 export type Hat = typeof HATS[number]
 export type Glasses = typeof GLASSES[number]
@@ -23,6 +34,9 @@ export type Headband = typeof HEADBANDS[number]
 export type ClipKind = typeof CLIP_KINDS[number]
 export const WEARABLES = { hat: HATS, glasses: GLASSES, headband: HEADBANDS } as const
 export type WearSlot = keyof typeof WEARABLES
+// Shoes are worn on the feet, so they stay put where they are and can't be dragged about or dropped in the trash can.
+export const SHOES = ['none', 'runners', 'high-tops', 'rain-boots', 'trail-boots', 'flats', 'slippers', 'clogs', 'daisy-sandals', 'sea-sandals', 'flip-flops'] as const
+export type Shoes = typeof SHOES[number]
 export const LASHES = ['none', 'natural', 'long', 'curly', 'doll', 'sparkle', 'rainbow'] as const
 export const EYESHADOWS = ['none', 'pink', 'lilac', 'sky', 'peach', 'gold', 'rainbow'] as const
 export const BLUSHES = ['none', 'rosy', 'peach', 'berry', 'hearts', 'stars', 'freckles'] as const
@@ -34,7 +48,7 @@ export type Lipstick = typeof LIPSTICKS[number]
 // Makeup is painted on the face rather than worn on it, so it can't be moved around or dropped off.
 export const MAKEUP = { lashes: LASHES, eyeshadow: EYESHADOWS, blush: BLUSHES, lipstick: LIPSTICKS } as const
 export type MakeupSlot = keyof typeof MAKEUP
-const DRESS_UP: Record<WearSlot | MakeupSlot, readonly string[]> = { ...WEARABLES, ...MAKEUP }
+const DRESS_UP: Record<WearSlot | MakeupSlot | 'shoes', readonly string[]> = { ...WEARABLES, ...MAKEUP, shoes: SHOES }
 // The studio picture the capybara is drawn in; clips can go anywhere inside it.
 export const STAGE = { width: 500, height: 520 } as const
 // Clothes to dress up in, in the order they are offered. The first is what every capybara starts out wearing.
@@ -57,6 +71,8 @@ export const HEX_COLOR = /^#[0-9a-f]{6}$/i
 export const HAIR_BEND_LIMITS = { minX: -95, maxX: 95, minY: -65, maxY: 85 } as const
 // Pressing "do all the hair" with the curl tool winds every strand this much more; three presses make it fully curly.
 const CURL_PER_PRESS = 0.34
+// The crimper's zigzags build the same way.
+const CRIMP_PER_PRESS = 0.34
 // Pressing "do all the hair" with the scissors or the grow tool changes every strand's length this much.
 const LENGTH_PER_PRESS = 0.2
 // Hair past full length falls a long way, so each press grows or trims it by more.
@@ -69,6 +85,9 @@ export interface Strand {
   color: string
   // How curly the hair is: 0 is straight, 1 is the tightest curls.
   curl: number
+  // How crimped the hair is, from the crimping iron: 0 is smooth, 1 is the tightest zigzag. Hair is either curled or
+  // crimped, never both, so curling takes the crimp out and crimping takes the curl out.
+  crimp?: number
   flow: number
   bendX?: number
   bendY?: number
@@ -102,9 +121,12 @@ export interface Look {
   character: CharacterId
   hair: Strand[]
   outfit: Outfit
+  shoes: Shoes
   hat: Hat
   glasses: Glasses
   headband: Headband
+  // One finish per finger and toe nail (see `pawNails`): bare, a plain polish, or a painted design.
+  nails: Nails
   clips: Clip[]
   // Where the hat, glasses or headband was moved to; anything not listed sits where it usually does.
   placed?: Partial<Record<WearSlot, Spot>>
@@ -139,6 +161,12 @@ export interface HairCurlEdit {
   curl: number
 }
 
+// How crimped a strand is now, from 0 (smooth) to 1 (tightest zigzag).
+export interface HairCrimpEdit {
+  index: number
+  crimp: number
+}
+
 export interface HairAirEdit {
   index: number
   // Omit to leave the strand as damp as it is.
@@ -163,14 +191,19 @@ export type SalonAction =
   | { type: 'style'; tool: Tool; strands: number[]; color: string; direction: number; checkpoint: boolean; dye?: DyeMode }
   | { type: 'pose'; locks: HairPoseEdit[]; checkpoint: boolean }
   | { type: 'lengths'; edits: HairLengthEdit[]; checkpoint: boolean }
+  // An updo: every lock's new length and pose, and the clips to wear afterwards (the hair ties holding it), in one undo step.
+  | { type: 'hairstyle'; edits: HairLengthEdit[]; clips: Clip[] }
   | { type: 'curl'; edits: HairCurlEdit[]; checkpoint: boolean }
+  | { type: 'crimp'; edits: HairCrimpEdit[]; checkpoint: boolean }
   | { type: 'air'; edits: HairAirEdit[]; checkpoint: boolean }
-  | { type: 'wear'; slot: WearSlot | MakeupSlot; item: string }
+  | { type: 'wear'; slot: WearSlot | MakeupSlot | 'shoes'; item: string }
+  // Every nail after a brush stroke; `checkpoint` is set for the first change of a gesture so one undo takes the whole stroke back.
+  | { type: 'polish'; nails: Nails; checkpoint: boolean }
   // Moves the hat, glasses or headband being worn so it sits at `x`, `y` (see `wornSpot`).
   | { type: 'place'; slot: WearSlot; x: number; y: number }
   // Every clip being worn, after one was put on, moved or taken off.
   | { type: 'clips'; clips: Clip[] }
-  // Takes off every clip, the hat, the glasses and the headband in one go (makeup and the outfit stay).
+  // Takes off every clip, the hat, the glasses and the headband in one go (makeup, nail polish, shoes and the outfit stay).
   | { type: 'undress' }
   | { type: 'outfit'; outfit: Outfit }
   | { type: 'undo' }
@@ -181,9 +214,11 @@ export function createLook(character: CharacterId): Look {
   return {
     character,
     outfit: DEFAULT_OUTFIT,
+    shoes: 'none',
     hat: 'none',
     glasses: 'none',
     headband: 'none',
+    nails: freshNails(),
     clips: [],
     lashes: 'none',
     eyeshadow: 'none',
@@ -192,14 +227,14 @@ export function createLook(character: CharacterId): Look {
     hair: Array.from({ length: STRAND_COUNT }, (_, i) => ({
       length: i % HAIR_GROUP_COUNT > 10 ? 0.45 : 0.52 + Math.sin(i % HAIR_GROUP_COUNT * 0.75) * 0.13,
       color: friend.hair,
-      curl: 0,
-      flow: 0.3,
+      curl: friend.curl,
+      flow: friend.flow,
     })),
   }
 }
 
 export function createLooks(): Looks {
-  return { mochi: createLook('mochi'), biscuit: createLook('biscuit'), cocoa: createLook('cocoa') }
+  return mapCharacters(createLook)
 }
 
 const round1 = (value: number) => Math.round(value * 10) / 10
@@ -246,6 +281,7 @@ function withoutDye(strand: Strand): Strand {
   delete next.tip
   delete next.fade
   delete next.rainbow
+  delete next.glitter
   return next
 }
 
@@ -253,7 +289,34 @@ export function isDyed(strand: Strand, natural: string): boolean {
   return strand.color !== natural || strand.tip !== undefined || strand.rainbow === true || strand.glitter === true
 }
 
-// Paints one lock. Glitter is added over whatever color is there; rainbow and plain colors replace the old dye.
+// Hair with any curl or crimp in it, that combing or washing would smooth out.
+export function isTextured(strand: Strand): boolean {
+  return strand.curl > 0 || (strand.crimp ?? 0) > 0
+}
+
+// Winds or crimps a strand: one texture at a time, so the other one goes. Nothing (0) leaves no crimp field behind.
+function withCurl(strand: Strand, curl: number): Strand {
+  const next = { ...strand, curl }
+  if (curl > 0) delete next.crimp
+  return next
+}
+
+function withCrimp(strand: Strand, crimp: number): Strand {
+  const next: Strand = { ...strand, curl: crimp > 0 ? 0 : strand.curl }
+  if (crimp > 0) next.crimp = crimp
+  else delete next.crimp
+  return next
+}
+
+// Smoothed straight: no curl and no crimp.
+function smoothed(strand: Strand): Strand {
+  const next = { ...strand, curl: 0 }
+  delete next.crimp
+  return next
+}
+
+// Paints one lock. Glitter is added over whatever color is there; a new color, dipped tips, a fade or a rainbow
+// replace the old dye and brush the glitter off with it, so painting a color again is how glitter comes off.
 export function dyeStrand(strand: Strand, paint: string, mode: DyeMode = 'whole'): Strand {
   if (paint === GLITTER) return strand.glitter ? strand : { ...strand, glitter: true }
   if (paint === RAINBOW) return { ...withoutDye(strand), rainbow: true }
@@ -262,11 +325,9 @@ export function dyeStrand(strand: Strand, paint: string, mode: DyeMode = 'whole'
   return { ...withoutDye(strand), tip: paint, ...(mode === 'fade' ? { fade: true } : {}) }
 }
 
-// Water washes soap, every kind of dye and the curl out, back to the friend's natural color.
+// Water washes soap, every kind of dye, the curl and the crimp out, back to the friend's natural color.
 function rinse(strand: Strand, natural: string): Strand {
-  const next = { ...withoutDye(strand), color: natural, curl: 0, soapy: false }
-  delete next.glitter
-  return next
+  return { ...smoothed(withoutDye(strand)), color: natural, soapy: false }
 }
 
 function isBoundedNumber(value: unknown, min: number, max: number): boolean {
@@ -315,7 +376,7 @@ export function applyHairLengths(look: Look, edits: HairLengthEdit[]): Look {
   return changed ? { ...look, hair } : look
 }
 
-// Curling winds hair that has some length; bare scalp has nothing to curl.
+// Curling winds hair that has some length; bare scalp has nothing to curl. Curling crimped hair smooths the crimp out.
 export function applyHairCurl(look: Look, edits: HairCurlEdit[]): Look {
   const curls = new Map(edits.filter(({ index, curl }) => Number.isInteger(index) && index >= 0 && index < STRAND_COUNT && Number.isFinite(curl))
     .map((edit) => [edit.index, edit.curl]))
@@ -324,9 +385,25 @@ export function applyHairCurl(look: Look, edits: HairCurlEdit[]): Look {
     const wanted = curls.get(index)
     if (wanted === undefined || isBald(strand.length)) return strand
     const curl = Math.max(0, Math.min(1, wanted))
-    if (curl === strand.curl) return strand
+    if (curl === strand.curl && (curl === 0 || strand.crimp === undefined)) return strand
     changed = true
-    return { ...strand, curl }
+    return withCurl(strand, curl)
+  })
+  return changed ? { ...look, hair } : look
+}
+
+// Crimping presses zigzags into hair that has some length, and takes any curl out of it.
+export function applyHairCrimp(look: Look, edits: HairCrimpEdit[]): Look {
+  const crimps = new Map(edits.filter(({ index, crimp }) => Number.isInteger(index) && index >= 0 && index < STRAND_COUNT && Number.isFinite(crimp))
+    .map((edit) => [edit.index, edit.crimp]))
+  let changed = false
+  const hair = look.hair.map((strand, index) => {
+    const wanted = crimps.get(index)
+    if (wanted === undefined || isBald(strand.length)) return strand
+    const crimp = Math.max(0, Math.min(1, wanted))
+    if (crimp === (strand.crimp ?? 0) && (crimp === 0 || strand.curl === 0)) return strand
+    changed = true
+    return withCrimp(strand, crimp)
   })
   return changed ? { ...look, hair } : look
 }
@@ -342,7 +419,7 @@ export function applyHairAir(look: Look, edits: HairAirEdit[]): Look {
     if (!edit || isBald(strand.length)) return strand
     const wetness = edit.wetness === undefined ? undefined : Math.max(0, Math.min(1, edit.wetness))
     const wetnessChanged = wetness !== undefined && wetness !== (strand.wetness ?? 0)
-    const rinsed = edit.rinse === true && (strand.soapy === true || strand.curl > 0 || isDyed(strand, natural))
+    const rinsed = edit.rinse === true && (strand.soapy === true || isTextured(strand) || isDyed(strand, natural))
     const shape = edit.shape === undefined ? strand.shape : normalizeShape(edit.shape)
     if (!wetnessChanged && !rinsed && shape === strand.shape) return strand
     changed = true
@@ -370,6 +447,10 @@ export function salonReducer(state: SalonState, action: SalonAction): SalonState
     const next = action.item === 'none' && Object.hasOwn(WEARABLES, action.slot) ? movedBack(worn, action.slot as WearSlot) : worn
     return { ...state, looks: { ...state.looks, [state.active]: next }, history: remember(state) }
   }
+  if (action.type === 'polish') {
+    if (!isNails(action.nails) || action.nails.every((finish, i) => finish === current.nails[i])) return state
+    return { ...state, looks: { ...state.looks, [state.active]: { ...current, nails: action.nails } }, history: action.checkpoint ? remember(state) : state.history }
+  }
   if (action.type === 'place') {
     if (!Object.hasOwn(WEARABLES, action.slot) || current[action.slot] === 'none' || !Number.isFinite(action.x) || !Number.isFinite(action.y)) return state
     const spot = { x: round1(Math.max(0, Math.min(STAGE.width, action.x))), y: round1(Math.max(0, Math.min(STAGE.height, action.y))) }
@@ -395,8 +476,18 @@ export function salonReducer(state: SalonState, action: SalonAction): SalonState
     const next = applyHairLengths(current, action.edits)
     return next === current ? state : { ...state, looks: { ...state.looks, [state.active]: next }, history: action.checkpoint ? remember(state) : state.history }
   }
+  if (action.type === 'hairstyle') {
+    if (action.clips.length > MAX_CLIPS || !action.clips.every(isClip)) return state
+    const posed = applyHairLengths(current, action.edits)
+    const next = sameClips(action.clips, current.clips) ? posed : { ...posed, clips: action.clips.map((clip) => ({ ...clip })) }
+    return next === current ? state : { ...state, looks: { ...state.looks, [state.active]: next }, history: remember(state) }
+  }
   if (action.type === 'curl') {
     const next = applyHairCurl(current, action.edits)
+    return next === current ? state : { ...state, looks: { ...state.looks, [state.active]: next }, history: action.checkpoint ? remember(state) : state.history }
+  }
+  if (action.type === 'crimp') {
+    const next = applyHairCrimp(current, action.edits)
     return next === current ? state : { ...state, looks: { ...state.looks, [state.active]: next }, history: action.checkpoint ? remember(state) : state.history }
   }
   if (action.type === 'air') {
@@ -412,7 +503,7 @@ export function salonReducer(state: SalonState, action: SalonAction): SalonState
       const lock = locks.get(index)
       if (!lock || isBald(strand.length)) return strand
       return withShape({
-        ...strand, curl: 0, flow: Math.max(-1, Math.min(1, lock.flow)),
+        ...smoothed(strand), flow: Math.max(-1, Math.min(1, lock.flow)),
         ...(lock.bendX === undefined ? {} : { bendX: Math.max(HAIR_BEND_LIMITS.minX, Math.min(HAIR_BEND_LIMITS.maxX, lock.bendX)) }),
         ...(lock.bendY === undefined ? {} : { bendY: Math.max(HAIR_BEND_LIMITS.minY, Math.min(HAIR_BEND_LIMITS.maxY, lock.bendY)) }),
       }, lock.shape === undefined ? strand.shape : normalizeShape(lock.shape))
@@ -436,9 +527,10 @@ export function salonReducer(state: SalonState, action: SalonAction): SalonState
         const longer = strand.length >= 1 ? strand.length + FALLEN_LENGTH_PER_PRESS : Math.min(1, strand.length + LENGTH_PER_PRESS)
         return resized(strand, i, Math.min(MAX_LENGTH, longer))
       }
-      case 'curl': return { ...strand, curl: Math.min(1, strand.curl + CURL_PER_PRESS) }
+      case 'curl': return withCurl(strand, Math.min(1, strand.curl + CURL_PER_PRESS))
+      case 'crimp': return withCrimp(strand, Math.min(1, (strand.crimp ?? 0) + CRIMP_PER_PRESS))
       case 'brush':
-      case 'comb': return { ...strand, curl: 0, flow: Math.max(-1, Math.min(1, action.direction)) }
+      case 'comb': return { ...smoothed(strand), flow: Math.max(-1, Math.min(1, action.direction)) }
       case 'color': return dyeStrand(strand, action.color, action.dye)
       case 'soap': return { ...strand, soapy: true, wetness: 1 }
       case 'wash': return { ...rinse(strand, CHARACTERS.find((friend) => friend.id === state.active)!.hair), wetness: 1 }

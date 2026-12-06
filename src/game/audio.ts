@@ -11,6 +11,7 @@ export const SOUND_GAPS: Record<Sound, number> = {
   snip: 0.14,
   grow: 0.22,
   curl: 0.3,
+  crimp: 0.26,
   soap: 0.16,
   wash: 0.3,
   blower: 0.36,
@@ -102,6 +103,11 @@ export class SalonAudio {
       }
       case 'curl':
         note({ type: 'triangle', pitch: [230, 640, 380, 520], length: 0.26, volume: 0.06 })
+        break
+      case 'crimp':
+        // The plates clack shut, then a little sizzle.
+        note({ type: 'square', pitch: [520, 260], length: 0.05, volume: 0.03 })
+        rush({ at: 0.06, filter: 'highpass', pitch: [4200, 3000], q: 0.6, length: 0.16, volume: 0.045 })
         break
       case 'soap':
         [0, 0.055, 0.1].forEach((at, bubble) => note({ at, pitch: [300 + (this.step + bubble) % 3 * 90, 900 + bubble * 150], length: 0.05, volume: 0.05 }))
